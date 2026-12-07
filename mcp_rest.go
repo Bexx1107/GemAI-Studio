@@ -89,17 +89,31 @@ func (a *App) handleMe(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleGetMcpConfig(w http.ResponseWriter, r *http.Request) {
+	if !isStrictLocalRequest(r) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"port":      a.port,
+			"endpoint":  "/mcp",
+			"token":     "YOUR_GEMINI_API_KEY",
+			"hasApiKey": true,
+			"hosted":    true,
+		})
+		return
+	}
 	cfgMu.Lock()
 	defer cfgMu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"port":      a.port,
 		"endpoint":  "/mcp",
 		"token":     a.cfg.McpToken,
-		"hasApiKey": a.cfg.ApiKey != "",
+		"hasApiKey": a.cfg.ApiKey != "" || os.Getenv("GEMINI_API_KEY") != "",
 	})
 }
 
 func (a *App) handleRotateMcpToken(w http.ResponseWriter, r *http.Request) {
+	if !isStrictLocalRequest(r) {
+		writeErr(w, http.StatusForbidden, "Token rotation is only allowed on localhost")
+		return
+	}
 	cfgMu.Lock()
 	a.cfg.McpToken = generateToken()
 	tok := a.cfg.McpToken
@@ -127,15 +141,34 @@ func (a *App) handleSaveMcpApiKey(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "hasApiKey": a.cfg.ApiKey != ""})
 }
 
+func (a *App) resolveCallerApiKey(r *http.Request) (apiKey string, isBYOK bool, ok bool) {
+	auth := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+	hdrKey := strings.TrimSpace(r.Header.Get("X-Gemini-Api-Key"))
+	tok := hdrKey
+	if tok == "" {
+		tok = auth
+	}
+	// BYOK: caller passes their own Gemini API key directly (safe on public VPS)
+	if strings.HasPrefix(tok, "AIzaSy") && len(tok) >= 20 {
+		return tok, true, true
+	}
+	cfgMu.Lock()
+	expected := a.cfg.McpToken
+	serverKey := a.cfg.ApiKey
+	cfgMu.Unlock()
+	if serverKey == "" {
+		serverKey = strings.TrimSpace(os.Getenv("GEMINI_API_KEY"))
+	}
+	if tok != "" && tok == expected {
+		return serverKey, false, true
+	}
+	return "", false, false
+}
+
 func (a *App) requireBearer(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		auth := r.Header.Get("Authorization")
-		tok := strings.TrimPrefix(auth, "Bearer ")
-		cfgMu.Lock()
-		expected := a.cfg.McpToken
-		cfgMu.Unlock()
-		if tok == "" || tok != expected {
-			writeErr(w, http.StatusUnauthorized, "Invalid or missing Bearer token")
+		if _, _, ok := a.resolveCallerApiKey(r); !ok {
+			writeErr(w, http.StatusUnauthorized, "Pass your Gemini API key (AIzaSy...) or server Bearer token in Authorization: Bearer <token>")
 			return
 		}
 		next(w, r)
@@ -143,10 +176,14 @@ func (a *App) requireBearer(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (a *App) handleRestApiSkill(w http.ResponseWriter, r *http.Request) {
-	cfgMu.Lock()
-	tok := a.cfg.McpToken
-	cfgMu.Unlock()
-	host := fmt.Sprintf("http://localhost:%d", a.port)
+	tok := "YOUR_GEMINI_API_KEY"
+	host := fmt.Sprintf("https://%s", r.Host)
+	if isStrictLocalRequest(r) {
+		cfgMu.Lock()
+		tok = a.cfg.McpToken
+		cfgMu.Unlock()
+		host = fmt.Sprintf("http://localhost:%d", a.port)
+	}
 	md := fmt.Sprintf(`---
 name: gemai-studio
 description: Local gemAI studio REST API & MCP integration for generating and browsing AI images.
@@ -221,12 +258,9 @@ type geminiGenResult struct {
 	Text     string
 }
 
-func (a *App) callGeminiImage(prompt, model, aspectRatio, resolution, sourceBase64, sourceMime string) (*geminiGenResult, error) {
-	cfgMu.Lock()
-	apiKey := a.cfg.ApiKey
-	cfgMu.Unlock()
+func (a *App) callGeminiImageWithKey(apiKey, prompt, model, aspectRatio, resolution, sourceBase64, sourceMime string) (*geminiGenResult, error) {
 	if apiKey == "" {
-		return nil, fmt.Errorf("Gemini API key is not configured in gemAI studio")
+		return nil, fmt.Errorf("Gemini API key is not configured (pass Authorization: Bearer AIzaSy...)")
 	}
 
 	modelID := resolveModelID(model)
@@ -329,10 +363,22 @@ func (a *App) handleV1Generate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "Missing prompt")
 		return
 	}
+	apiKey, isBYOK, _ := a.resolveCallerApiKey(r)
 	start := time.Now()
-	res, err := a.callGeminiImage(body.Prompt, body.Model, body.AspectRatio, body.Resolution, "", "")
+	res, err := a.callGeminiImageWithKey(apiKey, body.Prompt, body.Model, body.AspectRatio, body.Resolution, "", "")
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	if isBYOK {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":       true,
+			"model":    resolveModelID(body.Model),
+			"mimeType": res.MimeType,
+			"base64":   res.Base64,
+			"dataUrl":  fmt.Sprintf("data:%s;base64,%s", res.MimeType, res.Base64),
+			"text":     res.Text,
+		})
 		return
 	}
 	meta, _, _ := a.saveImageInternal(saveImageReq{
@@ -372,9 +418,21 @@ func (a *App) handleV1ContinueScene(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "Missing sourceBase64 or prompt")
 		return
 	}
-	res, err := a.callGeminiImage(body.Prompt, body.Model, body.AspectRatio, body.Resolution, body.SourceBase64, body.SourceMimeType)
+	apiKey, isBYOK, _ := a.resolveCallerApiKey(r)
+	res, err := a.callGeminiImageWithKey(apiKey, body.Prompt, body.Model, body.AspectRatio, body.Resolution, body.SourceBase64, body.SourceMimeType)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	if isBYOK {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":       true,
+			"model":    resolveModelID(body.Model),
+			"mimeType": res.MimeType,
+			"base64":   res.Base64,
+			"dataUrl":  fmt.Sprintf("data:%s;base64,%s", res.MimeType, res.Base64),
+			"text":     res.Text,
+		})
 		return
 	}
 	meta, _, _ := a.saveImageInternal(saveImageReq{
@@ -491,11 +549,21 @@ func (a *App) handleMCP(w http.ResponseWriter, r *http.Request) {
 			model, _ := p.Arguments["model"].(string)
 			ar, _ := p.Arguments["aspectRatio"].(string)
 			resOpt, _ := p.Arguments["resolution"].(string)
-			res, err := a.callGeminiImage(prompt, model, ar, resOpt, "", "")
+			apiKey, isBYOK, _ := a.resolveCallerApiKey(r)
+			res, err := a.callGeminiImageWithKey(apiKey, prompt, model, ar, resOpt, "", "")
 			if err != nil {
 				reply(map[string]any{
 					"isError": true,
 					"content": []map[string]any{{"type": "text", "text": err.Error()}},
+				})
+				return
+			}
+			if isBYOK {
+				reply(map[string]any{
+					"content": []map[string]any{
+						{"type": "image", "data": res.Base64, "mimeType": res.MimeType},
+						{"type": "text", "text": fmt.Sprintf("Generated %s image via gemAI studio", resolveModelID(model))},
+					},
 				})
 				return
 			}
