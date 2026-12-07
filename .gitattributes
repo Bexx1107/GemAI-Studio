@@ -1,0 +1,3 @@
+webdist/** linguist-generated=true
+ui/** linguist-vendored=true
+package-lock.json linguist-generated=true
