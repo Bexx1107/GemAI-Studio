@@ -252,15 +252,17 @@ export function DownloadIcon({ size = 13, className = 'ico' }) {
   );
 }
 
-// Clean monochrome GitHub Octocat mark
-export function GitHubIcon({ size = 16, className = 'ico' }) {
+// Official solid monochrome GitHub Octocat mark (never use .ico which sets fill:none)
+export function GitHubIcon({ size = 18, className = '' }) {
   return (
     <svg
       width={size}
       height={size}
       viewBox="0 0 24 24"
       fill="currentColor"
+      stroke="none"
       className={className}
+      style={{ fill: 'currentColor', stroke: 'none', display: 'block' }}
       aria-hidden="true"
     >
       <path

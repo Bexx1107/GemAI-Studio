@@ -450,7 +450,7 @@ export default function App() {
               className="ff-btn ff-btn-primary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center shrink-0"
               style={{ textDecoration: 'none' }}
             >
-              <GitHubIcon size={16} />
+              <GitHubIcon size={18} />
             </a>
             {!apiKey && (
               <button
