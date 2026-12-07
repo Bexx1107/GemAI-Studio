@@ -454,34 +454,42 @@ const VisualReferencesDrawer = memo(function VisualReferencesDrawer({
 
                 {/* Locked details preview */}
                 {locationCache ? (
-                  <div className="p-2.5 rounded-lg bg-emerald-950/20 border border-emerald-500/25 space-y-1.5 text-xs animate-fade-in">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5 text-emerald-400 font-semibold text-[11px]">
+                  <div
+                    className="p-3 rounded-xl space-y-2 text-xs animate-fade-in"
+                    style={{ background: 'var(--ground)', border: '1px solid var(--edge-strong)' }}
+                  >
+                    <div className="flex items-center justify-between gap-2 pb-2" style={{ borderBottom: '1px solid var(--edge)' }}>
+                      <div className="flex items-center gap-1.5 font-semibold text-[11px] shrink-0" style={{ color: 'var(--fg)' }}>
                         <Check size={12} />
-                        <span>Locked Architecture & Lighting Blueprint</span>
+                        <span>Blueprint Locked</span>
                       </div>
-                      <span className="text-[9px] font-mono text-emerald-400/80 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">
-                        {typeof locationCache === 'object' && locationCache.name ? locationCache.name : 'Active'}
-                      </span>
+                      {typeof locationCache === 'object' && locationCache.name && (
+                        <span
+                          className="ff-badge truncate max-w-[160px]"
+                          title={locationCache.name}
+                        >
+                          {locationCache.name}
+                        </span>
+                      )}
                     </div>
 
                     {typeof locationCache === 'object' ? (
-                      <div className="text-[10.5px] text-surface-300 font-mono space-y-1 max-h-28 overflow-y-auto pr-1">
+                      <div className="text-[11px] leading-relaxed space-y-1.5 max-h-32 overflow-y-auto pr-1" style={{ color: 'var(--fg-muted)' }}>
                         {locationCache.architecture && (
-                          <div><span className="text-surface-500 font-sans font-medium">Arch:</span> {locationCache.architecture}</div>
+                          <div><span className="font-semibold" style={{ color: 'var(--fg)' }}>Architecture:</span> {locationCache.architecture}</div>
                         )}
                         {locationCache.lighting && (
-                          <div><span className="text-surface-500 font-sans font-medium">Light:</span> {locationCache.lighting}</div>
+                          <div><span className="font-semibold" style={{ color: 'var(--fg)' }}>Lighting:</span> {locationCache.lighting}</div>
                         )}
                         {locationCache.atmosphere && (
-                          <div><span className="text-surface-500 font-sans font-medium">Atmo:</span> {locationCache.atmosphere}</div>
+                          <div><span className="font-semibold" style={{ color: 'var(--fg)' }}>Atmosphere:</span> {locationCache.atmosphere}</div>
                         )}
                         {locationCache.materials && (
-                          <div><span className="text-surface-500 font-sans font-medium">Mat:</span> {locationCache.materials}</div>
+                          <div><span className="font-semibold" style={{ color: 'var(--fg)' }}>Materials:</span> {locationCache.materials}</div>
                         )}
                       </div>
                     ) : (
-                      <p className="text-[10.5px] text-surface-300 font-mono max-h-20 overflow-y-auto">
+                      <p className="text-[11px] leading-relaxed max-h-24 overflow-y-auto" style={{ color: 'var(--fg-muted)' }}>
                         {typeof locationCache === 'string' ? locationCache : JSON.stringify(locationCache)}
                       </p>
                     )}
