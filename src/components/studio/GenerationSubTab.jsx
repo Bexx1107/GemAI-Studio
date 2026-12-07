@@ -139,7 +139,7 @@ const VisualReferencesDrawer = memo(function VisualReferencesDrawer({
               { id: 'logo', label: 'Logos', count: logoRefs.length },
               { id: 'location', label: 'Locs', count: locationRefs.length },
               { id: 'general', label: 'Images', count: generalRefs.length },
-              { id: 'environment', label: 'Env', count: locationEnabled ? 'Active' : '' },
+              { id: 'environment', label: 'Env', count: 0, activeDot: locationEnabled },
             ].map(tab => {
               const isActive = activeTab === tab.id;
               return (
@@ -148,16 +148,19 @@ const VisualReferencesDrawer = memo(function VisualReferencesDrawer({
                   type="button"
                   data-ff-drop
                   onClick={() => setActiveTab(tab.id)}
-                  className={`gem-seg-btn !h-7 !px-1 !text-[10.5px] ${isActive ? 'is-active' : 'ff-btn-ghost'}`}
+                  className={`gem-seg-btn !h-7 !px-1 !gap-1 !text-[10.5px] ${isActive ? 'is-active' : 'ff-btn-ghost'}`}
                 >
                   <span>{tab.label}</span>
-                  {tab.count !== 0 && tab.count !== '' && (
+                  {tab.activeDot && (
                     <span
-                      className="text-[9.5px] px-1.5 py-0.2 rounded-full font-mono font-bold"
-                      style={{
-                        background: isActive ? 'rgba(128,128,140,0.25)' : 'var(--surface-alt)',
-                        color: isActive ? 'var(--inv-fg)' : 'var(--fg-muted)',
-                      }}
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{ background: isActive ? 'var(--inv-fg)' : 'var(--fg)' }}
+                    />
+                  )}
+                  {tab.count > 0 && (
+                    <span
+                      className="text-[9px] font-mono font-semibold tabular-nums"
+                      style={{ opacity: isActive ? 0.72 : 0.55 }}
                     >
                       {tab.count}
                     </span>
@@ -382,66 +385,69 @@ const VisualReferencesDrawer = memo(function VisualReferencesDrawer({
           {activeTab === 'environment' && (
             <div className="space-y-3 pt-1">
               {/* Header card with toggle and status */}
-              <div className="flex items-center justify-between p-2.5 rounded-lg bg-white/[0.03] border border-white/[0.06]">
-                <div className="flex items-center gap-2">
-                  <Compass size={16} className={locationEnabled ? 'text-blue-400' : 'text-surface-400'} />
-                  <div>
+              <div
+                className="flex items-center justify-between gap-3 p-3 rounded-xl cursor-pointer transition-colors"
+                style={{ background: 'var(--ground)', border: '1px solid var(--edge)' }}
+                onClick={() => setLocationEnabled(!locationEnabled)}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Compass size={15} className="shrink-0" style={{ color: locationEnabled ? 'var(--fg)' : 'var(--fg-faint)' }} />
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-surface-200">Enforce Constant Environment</span>
-                      <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded ${
-                        locationEnabled 
-                          ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30' 
-                          : 'bg-surface-800 text-surface-400 border border-white/[0.08]'
-                      }`}>
-                        {locationEnabled ? 'ACTIVE' : 'OFF'}
+                      <span className="text-xs font-semibold" style={{ color: 'var(--fg)' }}>Enforce Constant Environment</span>
+                      <span
+                        className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded-full uppercase tracking-wider"
+                        style={
+                          locationEnabled
+                            ? { background: 'var(--inv-bg)', color: 'var(--inv-fg)' }
+                            : { background: 'var(--surface-alt)', color: 'var(--fg-faint)', border: '1px solid var(--edge)' }
+                        }
+                      >
+                        {locationEnabled ? 'On' : 'Off'}
                       </span>
                     </div>
-                    <p className="text-[10.5px] text-surface-400 mt-0.5">
-                      Locks spatial layout, lighting, and architecture across all generated shots.
+                    <p className="text-[10.5px] mt-0.5" style={{ color: 'var(--fg-muted)' }}>
+                      Locks spatial layout, lighting, and architecture across generated shots.
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setLocationEnabled(!locationEnabled)}
-                  className={`toggle-switch ${locationEnabled ? 'active' : ''}`}
-                  title={locationEnabled ? 'Disable environment lock' : 'Enable environment lock'}
-                />
               </div>
 
               {/* Environment definition section */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-medium text-surface-300">Environment Prompt / Concept</span>
+                  <span className="text-[11px] font-medium" style={{ color: 'var(--fg-muted)' }}>Environment Prompt / Concept</span>
                   {locationCache && (
                     <button
                       type="button"
                       onClick={() => setLocationCache(null)}
-                      className="text-[10px] text-rose-400 hover:text-rose-300 transition-colors flex items-center gap-1"
+                      className="text-[10px] transition-opacity hover:opacity-75 flex items-center gap-1 cursor-pointer"
+                      style={{ color: 'var(--danger)' }}
                     >
-                      <RotateCcw size={10} /> Reset AI Blueprint
+                      <RotateCcw size={10} /> Reset Blueprint
                     </button>
                   )}
                 </div>
 
-                <div className="flex gap-1.5">
+                <div className="flex items-center gap-2" data-ff-pool="mercury">
                   <input
                     value={locationName}
                     onChange={e => setLocationName(e.target.value)}
-                    placeholder="e.g. Cyberpunk rain-slicked alleyway, neon signs, damp brick..."
+                    placeholder="e.g. Lake Bled at sunrise, misty alpine water..."
                     className="input-field flex-1 text-xs py-1.5"
                   />
                   <button
                     type="button"
+                    data-ff-drop
                     onClick={() => {
                       if (!locationEnabled) setLocationEnabled(true);
                       handleGenLocation();
                     }}
                     disabled={!locationName.trim() || locationLoading}
-                    className="btn-primary px-3 py-1.5 text-xs font-semibold shrink-0 flex items-center gap-1.5"
+                    className="ff-btn ff-btn-primary ff-btn-sm shrink-0"
                     title="Generate detailed architectural & lighting blueprint via Gemini"
                   >
-                    {locationLoading ? <div className="spinner !w-3 !h-3" /> : <Sparkles size={12} />}
+                    {locationLoading ? <div className="spinner !w-3 !h-3" /> : <Compass size={12} />}
                     <span>{locationLoading ? 'Analyzing...' : 'AI Lock'}</span>
                   </button>
                 </div>
