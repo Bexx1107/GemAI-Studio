@@ -514,29 +514,30 @@ func (a *App) handleMCP(w http.ResponseWriter, r *http.Request) {
 	case "notifications/initialized":
 		w.WriteHeader(http.StatusNoContent)
 	case "tools/list":
-		reply(map[string]any{
-			"tools": []map[string]any{
-				{
-					"name":        "gemai_generate_image",
-					"description": "Generate an image with Gemini and save it to gemAI studio History.",
-					"inputSchema": map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"prompt":      map[string]any{"type": "string"},
-							"model":       map[string]any{"type": "string", "default": "banana21"},
-							"aspectRatio": map[string]any{"type": "string", "default": "16:9"},
-							"resolution":  map[string]any{"type": "string", "default": "2K"},
-						},
-						"required": []string{"prompt"},
+		tools := []map[string]any{
+			{
+				"name":        "gemai_generate_image",
+				"description": "Generate an image with Gemini via gemAI studio.",
+				"inputSchema": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"prompt":      map[string]any{"type": "string"},
+						"model":       map[string]any{"type": "string", "default": "banana21"},
+						"aspectRatio": map[string]any{"type": "string", "default": "16:9"},
+						"resolution":  map[string]any{"type": "string", "default": "2K"},
 					},
-				},
-				{
-					"name":        "gemai_list_gallery",
-					"description": "List recent images saved in gemAI studio History.",
-					"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+					"required": []string{"prompt"},
 				},
 			},
-		})
+		}
+		if !a.publicMode {
+			tools = append(tools, map[string]any{
+				"name":        "gemai_list_gallery",
+				"description": "List recent images saved in gemAI studio History.",
+				"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+			})
+		}
+		reply(map[string]any{"tools": tools})
 	case "tools/call":
 		var p struct {
 			Name      string         `json:"name"`
@@ -577,6 +578,13 @@ func (a *App) handleMCP(w http.ResponseWriter, r *http.Request) {
 				},
 			})
 		case "gemai_list_gallery":
+			if a.publicMode {
+				reply(map[string]any{
+					"isError": true,
+					"content": []map[string]any{{"type": "text", "text": "Gallery storage is disabled in public stateless mode."}},
+				})
+				return
+			}
 			imgMu.Lock()
 			list := a.readImagesIndex()
 			imgMu.Unlock()

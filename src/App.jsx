@@ -147,6 +147,18 @@ export default function App() {
   // ── MCP & REST API Modals ─────────────────────────────────────────────
   const [mcpOpen, setMcpOpen] = useState(false);
   const [apiOpen, setApiOpen] = useState(false);
+  const [hostedNoticeOpen, setHostedNoticeOpen] = useState(() => {
+    if (IS_LOCAL_HOST) return false;
+    try {
+      return localStorage.getItem('gemai_hosted_notice_ack') !== '1';
+    } catch {
+      return true;
+    }
+  });
+  const dismissHostedNotice = () => {
+    setHostedNoticeOpen(false);
+    try { localStorage.setItem('gemai_hosted_notice_ack', '1'); } catch {}
+  };
   const [mcpConfig, setMcpConfig] = useState(null);
   const [mcpLoading, setMcpLoading] = useState(false);
   const [mcpCopied, setMcpCopied] = useState('');
@@ -476,6 +488,94 @@ export default function App() {
           <UsageStatsTab theme={theme} />
         </div>
       </main>
+
+      {/* ── Hosted Privacy Notice Popup (Public Web Only, Once) ───────── */}
+      {hostedNoticeOpen && (
+        <div className="gem-modal-overlay" onClick={dismissHostedNotice}>
+          <div className="gem-modal ff-surface" onClick={(e) => e.stopPropagation()}>
+            <div
+              className="flex items-center justify-between px-6 py-5"
+              style={{ borderBottom: '1px solid var(--edge)' }}
+            >
+              <div className="flex items-center gap-3">
+                <span className="gem-brand-mark" style={{ width: 32, height: 32, borderRadius: 10 }}>
+                  <GemLogoIcon size={18} />
+                </span>
+                <div>
+                  <h2 className="gem-topbar-title" style={{ fontSize: 15.5 }}>Local-First Privacy</h2>
+                  <p className="text-xs mt-0.5" style={{ color: 'var(--fg-muted)' }}>
+                    Hosted web preview of gemAI studio
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={dismissHostedNotice}
+                className="w-8 h-8 rounded-full flex items-center justify-center transition-opacity hover:opacity-75 cursor-pointer"
+                style={{ color: 'var(--fg-muted)', border: '1px solid var(--edge)' }}
+                aria-label="Close"
+              >
+                <CloseIcon size={15} />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-3.5 text-[13px] leading-relaxed" style={{ color: 'var(--fg-muted)' }}>
+              <div className="studio-card p-3.5 space-y-1">
+                <div className="text-[12.5px] font-semibold" style={{ color: 'var(--fg)' }}>
+                  Your API key never leaves your browser
+                </div>
+                <p className="text-[12px]">
+                  Your Gemini API key is stored only in your browser&apos;s <code className="font-mono">localStorage</code> and sent directly to Google&apos;s API — never saved on our server.
+                </p>
+              </div>
+
+              <div className="studio-card p-3.5 space-y-1">
+                <div className="text-[12.5px] font-semibold" style={{ color: 'var(--fg)' }}>
+                  Private browser workspace
+                </div>
+                <p className="text-[12px]">
+                  Active canvases and references stay in your browser&apos;s IndexedDB. Shared server disk storage (History &amp; Projects) is disabled on the public preview.
+                </p>
+              </div>
+
+              <div className="studio-card p-3.5 space-y-1">
+                <div className="text-[12.5px] font-semibold" style={{ color: 'var(--fg)' }}>
+                  Want full local archive &amp; private MCP?
+                </div>
+                <p className="text-[12px]">
+                  Download or run the open-source single Go binary locally from GitHub for unlimited local History, Stitcher projects, and local MCP.
+                </p>
+              </div>
+            </div>
+
+            <div
+              className="px-6 py-4 flex items-center justify-end gap-2.5"
+              style={{ borderTop: '1px solid var(--edge)' }}
+              data-ff-pool="mercury"
+            >
+              <a
+                href="https://github.com/Bexx1107/GemAI-Studio"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-ff-drop
+                className="ff-btn ff-btn-secondary ff-btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <GitHubIcon size={14} />
+                <span>GitHub</span>
+              </a>
+              <button
+                type="button"
+                data-ff-drop
+                onClick={dismissHostedNotice}
+                className="ff-btn ff-btn-primary ff-btn-sm !px-5"
+              >
+                Got it
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── MCP Config Modal ───────────────────────────────────────────── */}
       {mcpOpen && (
