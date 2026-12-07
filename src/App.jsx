@@ -26,7 +26,12 @@ import {
   EyeIcon,
   EyeOffIcon,
   DownloadIcon,
+  GitHubIcon,
 } from './components/FerroIcons';
+
+const IS_LOCAL_HOST =
+  typeof window !== 'undefined' &&
+  ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
 
 const STUDIO_ITEMS = [
   { key: 'generation', label: 'Generate', meta: 'TEXT & REF IMAGE SYNTHESIS', icon: GenerateIcon },
@@ -93,11 +98,15 @@ export default function App() {
       localStorage.removeItem('gemai_api_key');
       localStorage.removeItem('dmd_api_key');
     }
-    fetch('/api/mcp-config/apikey', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ apiKey: cleaned }),
-    }).catch(() => {});
+    // Only sync API key to local Go server for local MCP usage.
+    // On hosted deployments (e.g. gemaistudio.mashina.si), the key stays strictly in the user's browser.
+    if (IS_LOCAL_HOST) {
+      fetch('/api/mcp-config/apikey', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: cleaned }),
+      }).catch(() => {});
+    }
   };
 
   const [sidebarOpen, setSidebarOpen] = useState(() => {
@@ -118,6 +127,7 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
+    if (!IS_LOCAL_HOST) return;
     fetch('/api/me')
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -154,7 +164,7 @@ export default function App() {
       const res = await fetch('/api/mcp-config');
       if (res.ok) {
         const data = await res.json();
-        if (!data.hasApiKey && apiKey) {
+        if (IS_LOCAL_HOST && !data.hasApiKey && apiKey) {
           const syncRes = await fetch('/api/mcp-config/apikey', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
@@ -429,20 +439,34 @@ export default function App() {
           <div className="flex items-center gap-3">
             <h1 className="gem-topbar-title">{currentMeta.label}</h1>
           </div>
-          {!apiKey && (
-            <button
-              type="button"
-              onClick={() => toggleSidebar(true)}
-              className="text-[11px] font-mono font-medium px-2.5 py-1 rounded-full transition-opacity hover:opacity-80"
-              style={{
-                background: 'var(--danger-bg)',
-                border: '1px solid var(--danger-edge)',
-                color: 'var(--danger)',
-              }}
+          <div className="flex items-center gap-2.5" data-ff-pool="mercury">
+            <a
+              href="https://github.com/Bexx1107/GemAI-Studio"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-ff-drop
+              title="View GemAI-Studio on GitHub"
+              aria-label="View GemAI-Studio on GitHub"
+              className="ff-btn ff-btn-primary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center shrink-0"
+              style={{ textDecoration: 'none' }}
             >
-              API Key Required
-            </button>
-          )}
+              <GitHubIcon size={16} />
+            </a>
+            {!apiKey && (
+              <button
+                type="button"
+                onClick={() => toggleSidebar(true)}
+                className="text-[11px] font-mono font-medium px-2.5 py-1 rounded-full transition-opacity hover:opacity-80 cursor-pointer"
+                style={{
+                  background: 'var(--danger-bg)',
+                  border: '1px solid var(--danger-edge)',
+                  color: 'var(--danger)',
+                }}
+              >
+                API Key Required
+              </button>
+            )}
+          </div>
         </header>
 
         <div className={activeTab === 'studio' ? 'flex flex-col flex-1 min-h-0' : 'hidden'}>

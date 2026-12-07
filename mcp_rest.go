@@ -60,10 +60,26 @@ func (a *App) saveConfig(cfg *StudioConfig) {
 	}
 }
 
+// isStrictLocalRequest returns true only for direct loopback requests (never via a public reverse proxy).
+func isStrictLocalRequest(r *http.Request) bool {
+	if r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("X-Real-IP") != "" || r.Header.Get("CF-Connecting-IP") != "" {
+		return false
+	}
+	host := r.RemoteAddr
+	if idx := strings.LastIndex(host, ":"); idx != -1 {
+		host = host[:idx]
+	}
+	host = strings.Trim(host, "[]")
+	return host == "127.0.0.1" || host == "::1" || host == "localhost"
+}
+
 func (a *App) handleMe(w http.ResponseWriter, r *http.Request) {
-	cfgMu.Lock()
-	key := a.cfg.ApiKey
-	cfgMu.Unlock()
+	key := ""
+	if isStrictLocalRequest(r) {
+		cfgMu.Lock()
+		key = a.cfg.ApiKey
+		cfgMu.Unlock()
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"username":     "local",
 		"displayName":  "Local Studio",
@@ -93,6 +109,10 @@ func (a *App) handleRotateMcpToken(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleSaveMcpApiKey(w http.ResponseWriter, r *http.Request) {
+	if !isStrictLocalRequest(r) {
+		writeErr(w, http.StatusForbidden, "Server-side API key storage is only allowed on localhost")
+		return
+	}
 	var body struct {
 		ApiKey string `json:"apiKey"`
 	}
