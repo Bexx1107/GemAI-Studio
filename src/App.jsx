@@ -50,10 +50,6 @@ const VALID_SUBTABS = new Set(['generation', 'continue', 'restyle', 'character',
 
 function getInitialRoute() {
   try {
-    const hash = (window.location.hash || '').replace(/^#/, '').trim();
-    if (hash === 'usage') return { tab: 'usage', subTab: localStorage.getItem('gemai_active_subtab') || 'generation' };
-    if (VALID_SUBTABS.has(hash)) return { tab: 'studio', subTab: hash };
-
     const savedTab = localStorage.getItem('gemai_active_tab');
     const savedSub = localStorage.getItem('gemai_active_subtab');
     const tab = savedTab === 'usage' ? 'usage' : 'studio';
@@ -72,14 +68,13 @@ export default function App() {
   const [activeTab, setActiveTab] = useState(initialRoute.tab);
   const [activeSubTab, setActiveSubTab] = useState(initialRoute.subTab);
 
-  // Persist active tab & sub-tab to localStorage + URL hash so refresh stays on the current tab
+  // Persist active tab & sub-tab in localStorage (clean URL with no #hash)
   useEffect(() => {
     try {
       localStorage.setItem('gemai_active_tab', activeTab);
       localStorage.setItem('gemai_active_subtab', activeSubTab);
-      const nextHash = `#${activeTab === 'usage' ? 'usage' : activeSubTab}`;
-      if (window.location.hash !== nextHash) {
-        window.history.replaceState(null, '', nextHash);
+      if (window.location.hash) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
       }
     } catch {}
   }, [activeTab, activeSubTab]);
