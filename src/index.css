@@ -408,7 +408,7 @@ input[type='range']:not(.ff-slider)::-webkit-slider-thumb:hover {
   position: relative;
   z-index: 2;
   height: 32px;
-  padding: 0 8px;
+  padding: 0 6px;
   border-radius: 11px;
   display: inline-flex;
   align-items: center;
@@ -416,6 +416,8 @@ input[type='range']:not(.ff-slider)::-webkit-slider-thumb:hover {
   gap: 6px;
   font-size: 11px;
   font-weight: 600;
+  line-height: 1;
+  text-align: center;
   color: var(--fg-muted);
   background: transparent;
   cursor: pointer;

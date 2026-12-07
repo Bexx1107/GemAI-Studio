@@ -695,8 +695,7 @@ const GenerationParametersCard = memo(function GenerationParametersCard({
         </div>
         <div
           data-ff-pool="tight"
-          className="gem-seg-pool"
-          style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}
+          className="gem-seg-pool !flex items-center gap-1"
         >
           {[
             { key: 'none', label: 'None' },
@@ -711,8 +710,8 @@ const GenerationParametersCard = memo(function GenerationParametersCard({
                 type="button"
                 data-ff-drop
                 onClick={() => setStyleKey(opt.key)}
-                className={`gem-seg-btn ${isActive ? 'is-active' : 'ff-btn-ghost'}`}
-                style={{ fontSize: 10.5, padding: '0 4px' }}
+                className={`gem-seg-btn flex-auto ${isActive ? 'is-active' : 'ff-btn-ghost'}`}
+                style={{ fontSize: 10.5, padding: '0 10px' }}
               >
                 {opt.label}
               </button>

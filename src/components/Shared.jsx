@@ -789,8 +789,7 @@ export function StudioStyleGuidePicker({ value, onChange, className = '' }) {
   return (
     <div
       data-ff-pool="tight"
-      className={`gem-seg-pool ${className}`}
-      style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}
+      className={`gem-seg-pool !flex items-center gap-1 ${className}`}
     >
       {options.map((opt) => {
         const isActive = value === opt.key;
@@ -800,8 +799,8 @@ export function StudioStyleGuidePicker({ value, onChange, className = '' }) {
             type="button"
             data-ff-drop
             onClick={() => onChange(opt.key)}
-            className={`gem-seg-btn ${isActive ? 'is-active' : 'ff-btn-ghost'}`}
-            style={{ fontSize: 10.5, padding: '0 4px' }}
+            className={`gem-seg-btn flex-auto ${isActive ? 'is-active' : 'ff-btn-ghost'}`}
+            style={{ fontSize: 10.5, padding: '0 10px' }}
           >
             {opt.label}
           </button>
