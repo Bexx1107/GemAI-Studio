@@ -18,8 +18,8 @@
   --color-surface-800: #18181c;
   --color-surface-900: #111114;
   --color-surface-950: #060608;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 html,
@@ -33,9 +33,9 @@ body,
 }
 
 :root {
-  --font-display: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Outfit Variable', 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 .font-mono {
