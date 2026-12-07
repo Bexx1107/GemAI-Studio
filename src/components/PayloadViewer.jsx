@@ -117,30 +117,28 @@ export default function PayloadViewer({ payload, compact = false, trigger = 'pil
                     API Payload
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <div className="flex items-center gap-1.5" data-ff-pool="mercury">
-                    <button
-                      type="button"
-                      data-ff-drop
-                      onClick={handleCopy}
-                      className="ff-btn ff-btn-secondary ff-btn-sm"
-                    >
-                      {copied ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
-                    </button>
-                    <button
-                      type="button"
-                      data-ff-drop
-                      onClick={handleDownload}
-                      className="ff-btn ff-btn-secondary ff-btn-sm"
-                    >
-                      <Download size={12} /> JSON
-                    </button>
-                  </div>
+                <div className="flex items-center gap-1.5" data-ff-pool="mercury">
                   <button
                     type="button"
+                    data-ff-drop
+                    onClick={handleCopy}
+                    className="ff-btn ff-btn-secondary ff-btn-sm"
+                  >
+                    {copied ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
+                  </button>
+                  <button
+                    type="button"
+                    data-ff-drop
+                    onClick={handleDownload}
+                    className="ff-btn ff-btn-secondary ff-btn-sm"
+                  >
+                    <Download size={12} /> JSON
+                  </button>
+                  <button
+                    type="button"
+                    data-ff-drop
                     onClick={() => setOpen(false)}
-                    className="w-8 h-8 rounded-full flex items-center justify-center transition-opacity hover:opacity-75 cursor-pointer"
-                    style={{ color: 'var(--fg-muted)', border: '1px solid var(--edge)' }}
+                    className="ff-btn ff-btn-secondary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center"
                     aria-label="Close"
                   >
                     <X size={15} />

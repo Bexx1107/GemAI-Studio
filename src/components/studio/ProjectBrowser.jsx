@@ -126,9 +126,9 @@ export default function ProjectBrowser({
             <input ref={fileInputRef} type="file" accept=".dmd,.json" className="hidden" onChange={handleFileChange} />
             <button
               type="button"
+              data-ff-drop
               onClick={onClose}
-              className="w-8 h-8 rounded-full flex items-center justify-center transition-opacity hover:opacity-75 cursor-pointer"
-              style={{ color: 'var(--fg-muted)', border: '1px solid var(--edge)' }}
+              className="ff-btn ff-btn-secondary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center"
               aria-label="Close"
             >
               <X size={15} />
