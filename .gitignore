@@ -1,0 +1,8 @@
+node_modules/
+dist/
+data/
+generated-images/
+gemai-studio
+gemai-studio.exe
+.env
+scope-checklist.html

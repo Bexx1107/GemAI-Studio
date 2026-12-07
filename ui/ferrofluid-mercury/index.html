@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>09 · Ferrofluid &amp; Liquid Mercury — Light &amp; Dark Component Kit</title>
+    <link rel="stylesheet" href="../../fonts/fonts.css" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!-- Metaball / Gooey Alpha-Threshold Filters (applied ONLY to liquid geometry layers, never text) -->
+    <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
+      <defs>
+        <filter id="goo-mercury" color-interpolation-filters="sRGB">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="4.5" result="blur" />
+          <feColorMatrix
+            in="blur"
+            mode="matrix"
+            values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 16 -7"
+            result="goo"
+          />
+          <feGaussianBlur in="goo" stdDeviation="0.45" />
+        </filter>
+        <filter id="goo-tight" color-interpolation-filters="sRGB">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="3.4" result="blur" />
+          <feColorMatrix
+            in="blur"
+            mode="matrix"
+            values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 15 -6.5"
+            result="goo"
+          />
+          <feGaussianBlur in="goo" stdDeviation="0.4" />
+        </filter>
+      </defs>
+    </svg>
+
+    <div class="split-root">
+      <!-- LEFT: LIQUID SILVER MERCURY (LIGHT) -->
+      <section class="pane theme-light" data-pane="light">
+        <canvas class="pane-bg-canvas" data-ferro-canvas="light" aria-hidden="true"></canvas>
+        <div class="pane-inner">
+          <header class="pane-header">
+            <div class="pane-title">
+              <span class="pane-index">09</span>
+              <span>Ferrofluid · Silver Mercury</span>
+            </div>
+            <div class="pane-meta">METABALL · MAGNETIC · LIQUID</div>
+          </header>
+          <div class="pane-content" id="mount-light"></div>
+        </div>
+      </section>
+
+      <!-- RIGHT: OBSIDIAN FERROFLUID (DARK) -->
+      <section class="pane theme-dark" data-pane="dark">
+        <canvas class="pane-bg-canvas" data-ferro-canvas="dark" aria-hidden="true"></canvas>
+        <div class="pane-inner">
+          <header class="pane-header">
+            <div class="pane-title">
+              <span class="pane-index">09</span>
+              <span>Ferrofluid · Obsidian</span>
+            </div>
+            <div class="pane-meta">METABALL · MAGNETIC · LIQUID</div>
+          </header>
+          <div class="pane-content" id="mount-dark"></div>
+        </div>
+      </section>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

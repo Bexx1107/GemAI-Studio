@@ -1,0 +1,513 @@
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+type StudioConfig struct {
+	McpToken string `json:"mcpToken"`
+	ApiKey   string `json:"apiKey"`
+}
+
+var cfgMu sync.Mutex
+
+func (a *App) configPath() string {
+	return filepath.Join(a.dataDir, "config.json")
+}
+
+func generateToken() string {
+	b := make([]byte, 24)
+	_, _ = rand.Read(b)
+	return "gemai_" + hex.EncodeToString(b)
+}
+
+func (a *App) loadOrInitConfig() *StudioConfig {
+	cfg := &StudioConfig{}
+	if data, err := os.ReadFile(a.configPath()); err == nil {
+		_ = json.Unmarshal(data, cfg)
+	}
+	changed := false
+	if cfg.McpToken == "" {
+		cfg.McpToken = generateToken()
+		changed = true
+	}
+	if cfg.ApiKey == "" {
+		if envKey := strings.TrimSpace(os.Getenv("GEMINI_API_KEY")); envKey != "" {
+			cfg.ApiKey = envKey
+		}
+	}
+	if changed {
+		a.saveConfig(cfg)
+	}
+	return cfg
+}
+
+func (a *App) saveConfig(cfg *StudioConfig) {
+	data, err := json.MarshalIndent(cfg, "", "  ")
+	if err == nil {
+		_ = os.WriteFile(a.configPath(), data, 0o600)
+	}
+}
+
+func (a *App) handleMe(w http.ResponseWriter, r *http.Request) {
+	cfgMu.Lock()
+	key := a.cfg.ApiKey
+	cfgMu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"username":     "local",
+		"displayName":  "Local Studio",
+		"role":         "local",
+		"serverApiKey": key,
+	})
+}
+
+func (a *App) handleGetMcpConfig(w http.ResponseWriter, r *http.Request) {
+	cfgMu.Lock()
+	defer cfgMu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"port":      a.port,
+		"endpoint":  "/mcp",
+		"token":     a.cfg.McpToken,
+		"hasApiKey": a.cfg.ApiKey != "",
+	})
+}
+
+func (a *App) handleRotateMcpToken(w http.ResponseWriter, r *http.Request) {
+	cfgMu.Lock()
+	a.cfg.McpToken = generateToken()
+	tok := a.cfg.McpToken
+	a.saveConfig(a.cfg)
+	cfgMu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "token": tok})
+}
+
+func (a *App) handleSaveMcpApiKey(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ApiKey string `json:"apiKey"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "Invalid JSON")
+		return
+	}
+	cfgMu.Lock()
+	a.cfg.ApiKey = strings.TrimSpace(body.ApiKey)
+	a.saveConfig(a.cfg)
+	cfgMu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "hasApiKey": a.cfg.ApiKey != ""})
+}
+
+func (a *App) requireBearer(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		auth := r.Header.Get("Authorization")
+		tok := strings.TrimPrefix(auth, "Bearer ")
+		cfgMu.Lock()
+		expected := a.cfg.McpToken
+		cfgMu.Unlock()
+		if tok == "" || tok != expected {
+			writeErr(w, http.StatusUnauthorized, "Invalid or missing Bearer token")
+			return
+		}
+		next(w, r)
+	}
+}
+
+func (a *App) handleRestApiSkill(w http.ResponseWriter, r *http.Request) {
+	cfgMu.Lock()
+	tok := a.cfg.McpToken
+	cfgMu.Unlock()
+	host := fmt.Sprintf("http://localhost:%d", a.port)
+	md := fmt.Sprintf(`---
+name: gemai-studio
+description: Local gemAI studio REST API & MCP integration for generating and browsing AI images.
+---
+
+# gemAI studio REST API
+
+- **Base URL:** %s
+- **Auth Header:** `+"`Authorization: Bearer %s`"+`
+
+## Endpoints
+- `+"`POST /api/v1/generate`"+` — Generate an image (`+"`{ prompt, model, aspectRatio, resolution }`"+`)
+- `+"`POST /api/v1/continue-scene`"+` — Continue a scene from a base64 source image (`+"`{ prompt, sourceBase64, sourceMimeType, model, aspectRatio }`"+`)
+- `+"`GET /api/v1/gallery`"+` — List saved gallery images
+- `+"`GET /api/v1/gallery/:id`"+` — Fetch full image metadata + file URL
+- `+"`POST /mcp`"+` — Streamable HTTP MCP JSON-RPC 2.0 endpoint
+`, host, tok)
+
+	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="SKILL.md"`)
+	_, _ = w.Write([]byte(md))
+}
+
+func (a *App) handleMcpProxyScript(w http.ResponseWriter, r *http.Request) {
+	script := `#!/usr/bin/env node
+// Minimal stdio -> Streamable HTTP MCP bridge for gemAI studio
+import readline from 'node:readline';
+
+const url = process.env.GEMAI_STUDIO_URL || 'http://localhost:3105/mcp';
+const token = process.env.GEMAI_STUDIO_TOKEN || '';
+
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+rl.on('line', async (line) => {
+  if (!line.trim()) return;
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: line,
+    });
+    const text = await res.text();
+    if (text.trim()) process.stdout.write(text.trim() + '\n');
+  } catch (err) {
+    process.stderr.write(String(err) + '\n');
+  }
+});
+`
+	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+	_, _ = w.Write([]byte(script))
+}
+
+// ── Gemini REST helper for /api/v1/* and /mcp ─────────────────────────────
+
+func resolveModelID(model string) string {
+	switch strings.ToLower(strings.TrimSpace(model)) {
+	case "", "banana21", "banana2":
+		return "gemini-nano-banana-2.1"
+	case "standard", "fast":
+		return "gemini-2.5-flash-image"
+	case "banana2lite", "lite":
+		return "gemini-3.1-flash-lite-image"
+	case "pro":
+		return "gemini-3-pro-image"
+	default:
+		return model
+	}
+}
+
+type geminiGenResult struct {
+	Base64   string
+	MimeType string
+	Text     string
+}
+
+func (a *App) callGeminiImage(prompt, model, aspectRatio, resolution, sourceBase64, sourceMime string) (*geminiGenResult, error) {
+	cfgMu.Lock()
+	apiKey := a.cfg.ApiKey
+	cfgMu.Unlock()
+	if apiKey == "" {
+		return nil, fmt.Errorf("Gemini API key is not configured in gemAI studio")
+	}
+
+	modelID := resolveModelID(model)
+	parts := []map[string]any{}
+	if sourceBase64 != "" {
+		if sourceMime == "" {
+			sourceMime = "image/png"
+		}
+		parts = append(parts, map[string]any{
+			"inlineData": map[string]any{
+				"mimeType": sourceMime,
+				"data":     stripDataURLPrefix(sourceBase64),
+			},
+		})
+	}
+	parts = append(parts, map[string]any{"text": prompt})
+
+	genCfg := map[string]any{
+		"responseModalities": []string{"TEXT", "IMAGE"},
+	}
+	imgCfg := map[string]any{}
+	if aspectRatio != "" && aspectRatio != "auto" {
+		imgCfg["aspectRatio"] = aspectRatio
+	}
+	if resolution != "" && resolution != "auto" {
+		imgCfg["imageSize"] = resolution
+	}
+	if len(imgCfg) > 0 {
+		genCfg["imageConfig"] = imgCfg
+	}
+
+	payload := map[string]any{
+		"contents":         []map[string]any{{"role": "user", "parts": parts}},
+		"generationConfig": genCfg,
+	}
+
+	bodyBytes, _ := json.Marshal(payload)
+	endpoint := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", modelID, apiKey)
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(bodyBytes))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 180 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	respBytes, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("Gemini API HTTP %d: %s", resp.StatusCode, string(respBytes))
+	}
+
+	var parsed struct {
+		Candidates []struct {
+			Content struct {
+				Parts []struct {
+					Text       string `json:"text"`
+					InlineData *struct {
+						MimeType string `json:"mimeType"`
+						Data     string `json:"data"`
+					} `json:"inlineData"`
+				} `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
+	}
+	if err := json.Unmarshal(respBytes, &parsed); err != nil {
+		return nil, err
+	}
+
+	out := &geminiGenResult{}
+	for _, c := range parsed.Candidates {
+		for _, p := range c.Content.Parts {
+			if p.Text != "" {
+				out.Text += p.Text
+			}
+			if p.InlineData != nil && p.InlineData.Data != "" {
+				out.Base64 = p.InlineData.Data
+				out.MimeType = p.InlineData.MimeType
+			}
+		}
+	}
+	if out.Base64 == "" {
+		return nil, fmt.Errorf("Model did not return an image (text: %s)", out.Text)
+	}
+	return out, nil
+}
+
+func (a *App) handleV1Generate(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Prompt      string `json:"prompt"`
+		Model       string `json:"model"`
+		AspectRatio string `json:"aspectRatio"`
+		Resolution  string `json:"resolution"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Prompt) == "" {
+		writeErr(w, http.StatusBadRequest, "Missing prompt")
+		return
+	}
+	start := time.Now()
+	res, err := a.callGeminiImage(body.Prompt, body.Model, body.AspectRatio, body.Resolution, "", "")
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	meta, _, _ := a.saveImageInternal(saveImageReq{
+		Base64:   res.Base64,
+		MimeType: res.MimeType,
+		SubTab:   "generation",
+		Model:    resolveModelID(body.Model),
+		Prompt:   body.Prompt,
+		Text:     res.Text,
+	})
+	a.appendUsage(UsageEntry{
+		FunctionName: "generateImage",
+		ModelId:      resolveModelID(body.Model),
+		SubTab:       "api",
+		DurationMs:   int(time.Since(start).Milliseconds()),
+		Success:      true,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":       true,
+		"id":       meta.ID,
+		"imageUrl": fmt.Sprintf("/api/images/%s/file", meta.ID),
+		"mimeType": res.MimeType,
+		"text":     res.Text,
+	})
+}
+
+func (a *App) handleV1ContinueScene(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Prompt         string `json:"prompt"`
+		SourceBase64   string `json:"sourceBase64"`
+		SourceMimeType string `json:"sourceMimeType"`
+		Model          string `json:"model"`
+		AspectRatio    string `json:"aspectRatio"`
+		Resolution     string `json:"resolution"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.SourceBase64 == "" {
+		writeErr(w, http.StatusBadRequest, "Missing sourceBase64 or prompt")
+		return
+	}
+	res, err := a.callGeminiImage(body.Prompt, body.Model, body.AspectRatio, body.Resolution, body.SourceBase64, body.SourceMimeType)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	meta, _, _ := a.saveImageInternal(saveImageReq{
+		Base64:   res.Base64,
+		MimeType: res.MimeType,
+		SubTab:   "continue",
+		Model:    resolveModelID(body.Model),
+		Prompt:   body.Prompt,
+		Text:     res.Text,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":       true,
+		"id":       meta.ID,
+		"imageUrl": fmt.Sprintf("/api/images/%s/file", meta.ID),
+		"mimeType": res.MimeType,
+		"text":     res.Text,
+	})
+}
+
+func (a *App) handleV1Gallery(w http.ResponseWriter, r *http.Request) {
+	a.handleListImages(w, r)
+}
+
+func (a *App) handleV1GalleryItem(w http.ResponseWriter, r *http.Request) {
+	id := sanitizeID(r.PathValue("id"))
+	meta, ok := a.findImageMeta(id)
+	if !ok {
+		writeErr(w, http.StatusNotFound, "Image not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"image":    meta,
+		"imageUrl": fmt.Sprintf("/api/images/%s/file", meta.ID),
+		"thumbUrl": fmt.Sprintf("/api/images/%s/thumb", meta.ID),
+	})
+}
+
+// ── Streamable HTTP MCP JSON-RPC 2.0 ───────────────────────────────────────
+
+func (a *App) handleMCPInfo(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"name":     "gemai-studio",
+		"protocol": "mcp-streamable-http",
+		"status":   "ok",
+	})
+}
+
+func (a *App) handleMCP(w http.ResponseWriter, r *http.Request) {
+	var rpc struct {
+		JSONRPC string          `json:"jsonrpc"`
+		ID      any             `json:"id"`
+		Method  string          `json:"method"`
+		Params  json.RawMessage `json:"params"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&rpc); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"jsonrpc": "2.0",
+			"id":      nil,
+			"error":   map[string]any{"code": -32700, "message": "Parse error"},
+		})
+		return
+	}
+
+	reply := func(result any) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"jsonrpc": "2.0",
+			"id":      rpc.ID,
+			"result":  result,
+		})
+	}
+
+	switch rpc.Method {
+	case "initialize":
+		reply(map[string]any{
+			"protocolVersion": "2024-11-05",
+			"capabilities":    map[string]any{"tools": map[string]any{}},
+			"serverInfo":      map[string]any{"name": "gemai-studio", "version": "1.0.0"},
+		})
+	case "notifications/initialized":
+		w.WriteHeader(http.StatusNoContent)
+	case "tools/list":
+		reply(map[string]any{
+			"tools": []map[string]any{
+				{
+					"name":        "gemai_generate_image",
+					"description": "Generate an image with Gemini and save it to gemAI studio History.",
+					"inputSchema": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"prompt":      map[string]any{"type": "string"},
+							"model":       map[string]any{"type": "string", "default": "banana21"},
+							"aspectRatio": map[string]any{"type": "string", "default": "16:9"},
+							"resolution":  map[string]any{"type": "string", "default": "2K"},
+						},
+						"required": []string{"prompt"},
+					},
+				},
+				{
+					"name":        "gemai_list_gallery",
+					"description": "List recent images saved in gemAI studio History.",
+					"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+				},
+			},
+		})
+	case "tools/call":
+		var p struct {
+			Name      string         `json:"name"`
+			Arguments map[string]any `json:"arguments"`
+		}
+		_ = json.Unmarshal(rpc.Params, &p)
+		switch p.Name {
+		case "gemai_generate_image":
+			prompt, _ := p.Arguments["prompt"].(string)
+			model, _ := p.Arguments["model"].(string)
+			ar, _ := p.Arguments["aspectRatio"].(string)
+			resOpt, _ := p.Arguments["resolution"].(string)
+			res, err := a.callGeminiImage(prompt, model, ar, resOpt, "", "")
+			if err != nil {
+				reply(map[string]any{
+					"isError": true,
+					"content": []map[string]any{{"type": "text", "text": err.Error()}},
+				})
+				return
+			}
+			meta, _, _ := a.saveImageInternal(saveImageReq{
+				Base64: res.Base64, MimeType: res.MimeType, SubTab: "generation",
+				Model: resolveModelID(model), Prompt: prompt, Text: res.Text,
+			})
+			reply(map[string]any{
+				"content": []map[string]any{
+					{"type": "text", "text": fmt.Sprintf("Generated image %s (http://localhost:%d/api/images/%s/file)", meta.ID, a.port, meta.ID)},
+				},
+			})
+		case "gemai_list_gallery":
+			imgMu.Lock()
+			list := a.readImagesIndex()
+			imgMu.Unlock()
+			b, _ := json.MarshalIndent(list, "", "  ")
+			reply(map[string]any{
+				"content": []map[string]any{{"type": "text", "text": string(b)}},
+			})
+		default:
+			writeJSON(w, http.StatusOK, map[string]any{
+				"jsonrpc": "2.0",
+				"id":      rpc.ID,
+				"error":   map[string]any{"code": -32601, "message": "Unknown tool: " + p.Name},
+			})
+		}
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{
+			"jsonrpc": "2.0",
+			"id":      rpc.ID,
+			"error":   map[string]any{"code": -32601, "message": "Method not found: " + rpc.Method},
+		})
+	}
+}

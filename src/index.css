@@ -1,0 +1,687 @@
+@import "tailwindcss";
+@import "../ui/ferrofluid-mercury/styles.css" layer(base);
+
+/* ==========================================================================
+   gemAI studio — Ferrofluid Mercury (2026 Anti-Slop Studio System)
+   Silver Mercury (Light) · Obsidian Ferrofluid (Dark)
+   ========================================================================== */
+
+@theme {
+  --color-surface-50: #fafafa;
+  --color-surface-100: #f2f2f5;
+  --color-surface-200: #d8d8e0;
+  --color-surface-300: #b2b2bc;
+  --color-surface-400: #8e8e9a;
+  --color-surface-500: #686874;
+  --color-surface-600: #4b4b52;
+  --color-surface-700: #2b2b32;
+  --color-surface-800: #18181c;
+  --color-surface-900: #111114;
+  --color-surface-950: #060608;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background: var(--ground);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  overflow: hidden;
+}
+
+:root {
+  --font-display: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Sleek Floating Mercury Scrollbars (zero Windows arrow buttons) ── */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--edge-strong) transparent;
+  }
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--edge-strong);
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+  transition: background-color 180ms ease;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--fg-faint);
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background-color: var(--fg-muted);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.scrollbar-hide {
+  scrollbar-width: none;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+/* Light-theme surface utility overrides (never override text-white on inverted dark pills) */
+.theme-light .text-surface-100 { color: var(--fg); }
+.theme-light .text-surface-200 { color: var(--fg); }
+.theme-light .text-surface-300 { color: var(--fg-muted); }
+.theme-light .text-surface-400 { color: var(--fg-muted); }
+.theme-light .text-surface-500 { color: var(--fg-faint); }
+.theme-light .bg-white\/\[0\.04\],
+.theme-light .bg-white\/\[0\.05\],
+.theme-light .bg-white\/\[0\.06\],
+.theme-light .bg-white\/\[0\.08\] {
+  background-color: rgba(18, 18, 22, 0.05);
+}
+.theme-light .border-white\/\[0\.06\],
+.theme-light .border-white\/\[0\.08\],
+.theme-light .border-white\/10 {
+  border-color: var(--edge);
+}
+
+/* Hide native OS number input spinners globally (replaces ugly white Chrome arrows on Seed, etc.) */
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+/* Global Pack 09 Mercury Range Slider fallback (zero default blue browser sliders anywhere) */
+input[type='range']:not(.ff-slider) {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--mercury);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.16);
+  cursor: pointer;
+}
+
+input[type='range']:not(.ff-slider)::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--inv-bg);
+  border: 2px solid var(--surface-solid);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  transition: transform 150ms var(--ease-snap);
+}
+
+input[type='range']:not(.ff-slider)::-webkit-slider-thumb:hover {
+  transform: scale(1.16);
+}
+
+/* Shared Studio Section Headers & Centered Empty States */
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-faint);
+  margin-bottom: 8px;
+}
+
+.section-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  border: 1px solid var(--edge);
+  color: var(--fg-muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 40px 24px;
+  min-height: 100%;
+}
+
+.empty-state-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--surface-solid);
+  border: 1px solid var(--edge-strong);
+  box-shadow: inset 0 1px 0 var(--spec-top);
+  color: var(--fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+/* ── App Shell ─────────────────────────────────────────────────────────── */
+.gem-shell {
+  position: relative;
+  display: flex;
+  height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--fg);
+}
+
+.gem-bg-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.45;
+}
+
+.gem-sidebar {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  margin: 10px 0 10px 10px;
+  border-radius: 20px;
+  background: var(--surface-solid);
+  border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 0 var(--spec-top), var(--drop-shadow);
+  transition: width 220ms var(--ease-fluid);
+}
+
+.gem-hairline {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--edge), transparent);
+  flex-shrink: 0;
+}
+
+.gem-brand-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--inv-bg);
+  color: var(--inv-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 0 var(--spec-top);
+}
+
+.gem-matrix-dot {
+  animation: gem-matrix-pulse 2.4s ease-in-out infinite;
+}
+
+.gem-brand-mark:hover .gem-matrix-dot {
+  animation-duration: 1.3s;
+}
+
+@keyframes gem-matrix-pulse {
+  0%, 100% {
+    opacity: 0.22;
+    transform: scale(0.62);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  70% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gem-matrix-dot {
+    animation: none;
+    opacity: 0.85;
+  }
+}
+
+.gem-brand-title {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: var(--fg);
+}
+
+.gem-brand-sub {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fg-faint);
+  margin-top: 3px;
+}
+
+.gem-nav-section-label {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fg-faint);
+  padding: 0 10px 6px;
+}
+
+/* Suppress fuzzy probe & splash on disabled Ferrofluid pools; keep blob full-alpha so SVG goo never eats edges */
+[data-ff-disabled='true'] .ff-probe,
+[data-ff-disabled='true'] .ff-splash {
+  opacity: 0 !important;
+}
+
+.ff-blob.is-disabled {
+  opacity: 1 !important;
+}
+
+.gem-cta-pool .ff-probe {
+  background: var(--blob-solid);
+  width: 28px;
+  height: 28px;
+}
+
+.gem-cta-pool .ff-splash {
+  background: var(--blob-solid);
+}
+
+/* Pack 09 Coalescing Ferrofluid Sidebar Navigation */
+.gem-nav-list {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gem-nav-list .ff-hover-pill {
+  background: var(--blob-rest);
+}
+
+.gem-nav-list .ff-probe {
+  width: 22px;
+  height: 22px;
+  background: var(--blob-probe);
+}
+
+.gem-nav-btn {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--fg-muted);
+  background: transparent;
+  text-align: left;
+  transition: color 160ms var(--ease-fluid), transform 140ms var(--ease-snap);
+}
+
+.gem-nav-btn:hover:not(.is-active) {
+  color: var(--fg);
+}
+
+.gem-nav-btn:active {
+  transform: scale(0.97);
+}
+
+.gem-nav-btn.is-active,
+.gem-nav-btn.is-active:hover {
+  color: var(--inv-fg);
+  font-weight: 700;
+}
+
+.gem-nav-btn.is-collapsed {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 999px;
+}
+
+/* Pack 09 Ferrofluid Segmented Control Container */
+.gem-seg-pool {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 16px;
+  background: var(--ground);
+  border: 1px solid var(--edge);
+}
+
+.gem-seg-btn {
+  position: relative;
+  z-index: 2;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg-muted);
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 150ms var(--ease-fluid), transform 140ms var(--ease-snap);
+}
+
+.gem-seg-btn:hover:not(.is-active):not(:disabled) {
+  color: var(--fg);
+}
+
+.gem-seg-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.gem-seg-btn.is-active,
+.gem-seg-btn.is-active:hover {
+  color: var(--inv-fg);
+  font-weight: 700;
+}
+
+.gem-seg-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.gem-main {
+  position: relative;
+  z-index: 10;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.gem-topbar {
+  height: 50px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 24px 0;
+  background: transparent;
+}
+
+.gem-topbar-title {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--fg);
+}
+
+.gem-topbar-meta {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fg-faint);
+}
+
+/* ── Studio Split & Inspector Rail ─────────────────────────────────────── */
+.studio-split {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.studio-controls {
+  width: clamp(320px, 37vw, 392px);
+  flex-shrink: 0;
+  overflow-y: auto;
+  padding: 12px 14px 28px 20px;
+  background: transparent;
+}
+
+.studio-preview {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 12px 24px 28px 14px;
+  display: flex;
+  flex-direction: column;
+}
+
+.studio-card {
+  position: relative;
+  border-radius: 16px;
+  background: var(--surface-solid);
+  border: 1px solid var(--edge);
+  box-shadow:
+    inset 0 1px 0 var(--spec-top),
+    inset 0 -1px 0 var(--spec-bot);
+  transition: border-color 180ms var(--ease-fluid);
+}
+
+.studio-card:hover {
+  background-image: radial-gradient(240px circle at var(--sx, 50%) var(--sy, 50%), var(--sheen), transparent 72%);
+  border-color: var(--edge-strong);
+}
+
+/* ── Studio Controls & Inputs ──────────────────────────────────────────── */
+.input-field {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--edge);
+  background: var(--ground);
+  color: var(--fg);
+  padding: 9px 12px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  transition: border-color 150ms var(--ease-snap), background 150ms var(--ease-snap);
+}
+
+.input-field:focus {
+  outline: none;
+  border-color: var(--fg-muted);
+  background: var(--surface-solid);
+}
+
+.input-field::placeholder {
+  color: var(--fg-faint);
+}
+
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-radius: var(--r-pill);
+  background: var(--inv-bg);
+  color: var(--inv-fg);
+  font-weight: 650;
+  font-size: 12.5px;
+  border: 1px solid transparent;
+  box-shadow: inset 0 1px 0 var(--spec-top);
+  transition: transform 150ms var(--ease-snap), opacity 150ms var(--ease-snap);
+}
+
+.btn-primary:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn-primary:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  background: var(--surface-alt);
+  color: var(--fg);
+  font-weight: 600;
+  font-size: 12px;
+  border: 1px solid var(--edge);
+  transition: background 150ms var(--ease-snap), border-color 150ms var(--ease-snap);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--mercury-hi);
+  border-color: var(--edge-strong);
+}
+
+.btn-secondary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.studio-btn-disabled {
+  background: var(--surface-alt);
+  color: var(--fg-faint);
+  border: 1px solid var(--edge);
+}
+
+.spinner {
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--edge-strong);
+  border-top-color: currentColor;
+  border-radius: 999px;
+  animation: gem-spin 0.7s linear infinite;
+}
+
+@keyframes gem-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Modal Surfaces */
+.gem-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(6, 6, 8, 0.72);
+  backdrop-filter: blur(12px);
+}
+
+.gem-modal {
+  width: 100%;
+  max-width: 520px;
+  border-radius: 18px;
+  background: var(--surface-solid);
+  color: var(--fg);
+  border: 1px solid var(--edge-strong);
+  box-shadow: inset 0 1px 0 var(--spec-top), var(--drop-shadow);
+  overflow: hidden;
+}
+
+.gem-code-box {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--ground);
+  color: var(--fg);
+  border: 1px solid var(--edge);
+}
+
+@media (max-width: 1120px) {
+  .studio-controls {
+    width: clamp(304px, 39vw, 356px);
+    padding: 14px 12px 24px;
+  }
+  .studio-preview {
+    padding: 16px 18px;
+  }
+}
+
+@media (max-width: 740px) {
+  .studio-split {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .studio-controls {
+    width: 100%;
+    max-width: 100%;
+    overflow-y: visible;
+    border-right: none;
+    border-bottom: 1px solid var(--edge);
+    padding: 14px 14px 20px;
+  }
+  .studio-controls > * {
+    max-width: 520px;
+    margin-left: auto;
+    margin-right: auto;
+    width: 100%;
+  }
+  .studio-preview {
+    overflow-y: visible;
+    padding: 16px 14px 28px;
+  }
+}
