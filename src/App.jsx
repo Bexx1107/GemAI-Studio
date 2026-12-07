@@ -189,12 +189,12 @@ export default function App() {
   const openMcpModal = () => {
     setMcpOpen(true);
     setMcpShowToken(false);
-    loadMcpConfig();
+    if (IS_LOCAL_HOST) loadMcpConfig();
   };
 
   const openApiModal = () => {
     setApiOpen(true);
-    if (!mcpConfig) loadMcpConfig();
+    if (IS_LOCAL_HOST && !mcpConfig) loadMcpConfig();
   };
 
   const copyText = (text, key) => {
@@ -598,7 +598,7 @@ export default function App() {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                {mcpConfig && (
+                {IS_LOCAL_HOST && mcpConfig && (
                   <span className="ff-badge" style={{ gap: 6 }}>
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                     :{mcpConfig.port}
@@ -616,7 +616,42 @@ export default function App() {
               </div>
             </div>
 
-            {mcpLoading ? (
+            {!IS_LOCAL_HOST ? (
+              <div className="px-6 py-5 space-y-4">
+                <p className="text-[13px] leading-relaxed" style={{ color: 'var(--fg-muted)' }}>
+                  The built-in <strong style={{ color: 'var(--fg)' }}>MCP Server</strong> runs locally on your machine via the open-source Go binary so your Gemini API key and local gallery never touch a shared server.
+                </p>
+                <div className="space-y-1.5">
+                  <span className="gem-nav-section-label block !p-0">Run Locally (1 Command)</span>
+                  <pre className="gem-code-box p-3.5 text-[11.5px] leading-relaxed whitespace-pre-wrap" style={{ borderRadius: 14 }}>
+{`git clone https://github.com/Bexx1107/GemAI-Studio.git
+cd GemAI-Studio
+go run .`}
+                  </pre>
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-1" data-ff-pool="mercury">
+                  <button
+                    type="button"
+                    data-ff-drop
+                    onClick={() => copyText('git clone https://github.com/Bexx1107/GemAI-Studio.git && cd GemAI-Studio && go run .', 'localcmd')}
+                    className="ff-btn ff-btn-secondary ff-btn-sm"
+                  >
+                    {mcpCopied === 'localcmd' ? <><CheckIcon size={12} /> Copied</> : <><CopyIcon size={12} /> Copy Command</>}
+                  </button>
+                  <a
+                    href="https://github.com/Bexx1107/GemAI-Studio"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-ff-drop
+                    className="ff-btn ff-btn-primary ff-btn-sm"
+                    style={{ textDecoration: 'none' }}
+                  >
+                    <GitHubIcon size={14} />
+                    <span>GitHub</span>
+                  </a>
+                </div>
+              </div>
+            ) : mcpLoading ? (
               <div className="px-6 py-12 text-center text-sm flex items-center justify-center gap-2.5" style={{ color: 'var(--fg-muted)' }}>
                 <div className="spinner" /> Loading configuration...
               </div>
@@ -803,6 +838,42 @@ export default function App() {
               </button>
             </div>
 
+            {!IS_LOCAL_HOST ? (
+              <div className="px-6 py-5 space-y-4">
+                <p className="text-[13px] leading-relaxed" style={{ color: 'var(--fg-muted)' }}>
+                  The local <strong style={{ color: 'var(--fg)' }}>REST API</strong> (<code className="font-mono">/api/v1/generate</code>, <code className="font-mono">/continue-scene</code>, <code className="font-mono">/gallery</code>, and <code className="font-mono">SKILL.md</code>) is served by the standalone Go binary on your machine for full privacy.
+                </p>
+                <div className="space-y-1.5">
+                  <span className="gem-nav-section-label block !p-0">Run Locally (1 Command)</span>
+                  <pre className="gem-code-box p-3.5 text-[11.5px] leading-relaxed whitespace-pre-wrap" style={{ borderRadius: 14 }}>
+{`git clone https://github.com/Bexx1107/GemAI-Studio.git
+cd GemAI-Studio
+go run .`}
+                  </pre>
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-1" data-ff-pool="mercury">
+                  <button
+                    type="button"
+                    data-ff-drop
+                    onClick={() => copyText('git clone https://github.com/Bexx1107/GemAI-Studio.git && cd GemAI-Studio && go run .', 'localcmd-api')}
+                    className="ff-btn ff-btn-secondary ff-btn-sm"
+                  >
+                    {mcpCopied === 'localcmd-api' ? <><CheckIcon size={12} /> Copied</> : <><CopyIcon size={12} /> Copy Command</>}
+                  </button>
+                  <a
+                    href="https://github.com/Bexx1107/GemAI-Studio"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-ff-drop
+                    className="ff-btn ff-btn-primary ff-btn-sm"
+                    style={{ textDecoration: 'none' }}
+                  >
+                    <GitHubIcon size={14} />
+                    <span>GitHub</span>
+                  </a>
+                </div>
+              </div>
+            ) : (
             <div className="px-6 py-5 space-y-5">
               {/* Endpoints List */}
               <div className="space-y-1.5">
@@ -883,6 +954,7 @@ export default function App() {
                 </div>
               </div>
             </div>
+            )}
           </div>
         </div>
       )}
