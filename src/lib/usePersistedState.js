@@ -143,21 +143,80 @@ export function usePersistedImages(key, defaultValue = []) {
   return [state, setState];
 }
 
-// ── Gallery image results (canvas generation) → IndexedDB ────────────
+// ── Gallery image results (canvas generation) → Split IndexedDB ─────
+// Heavy 4K/8K image blobs (20-40MB each) are stored individually under `dmd_gblob_<id>`
+// so adding/deleting 1 image NEVER re-serializes the other 5×40MB images,
+// and the gallery index only holds lightweight metadata + ~45KB thumbnails.
+
+const GALLERY_BLOB_PREFIX = 'dmd_gblob_';
+const galleryFullImageMem = new Map();
+const GALLERY_FULL_MEM_MAX = 6;
+
+function cacheFullImageMem(id, image) {
+  if (!id || !image?.base64) return;
+  galleryFullImageMem.delete(id);
+  galleryFullImageMem.set(id, image);
+  if (galleryFullImageMem.size > GALLERY_FULL_MEM_MAX) {
+    const oldest = galleryFullImageMem.keys().next().value;
+    galleryFullImageMem.delete(oldest);
+  }
+}
+
+export async function getGalleryFullImage(id, fallbackImage = null) {
+  if (fallbackImage?.base64) return fallbackImage;
+  if (!id) return null;
+  const cached = galleryFullImageMem.get(id);
+  if (cached?.base64) return cached;
+  try {
+    const db = await openFormDB();
+    const img = await new Promise((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).get(GALLERY_BLOB_PREFIX + id);
+      req.onsuccess = () => resolve(req.result ?? null);
+      req.onerror = () => resolve(null);
+    });
+    if (img?.base64) cacheFullImageMem(id, img);
+    return img;
+  } catch {
+    return null;
+  }
+}
+
+async function idbPutRaw(key, value) {
+  try {
+    const db = await openFormDB();
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      if (value === null || value === undefined) {
+        store.delete(key);
+      } else {
+        store.put(value, key);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch { /* quota or transient error */ }
+}
 
 export function usePersistedGallery(key, defaultValue = []) {
   const fullKey = `dmd_gallery_${key}`;
   const [state, setState] = useState(defaultValue);
   const loaded = useRef(false);
   const mounting = useRef(true);
+  const persistedBlobIds = useRef(new Set());
 
-  // Load from IndexedDB on mount
+  // Load lightweight gallery index from IndexedDB on mount
   useEffect(() => {
     let cancelled = false;
-    idbGet(fullKey).then(saved => {
+    idbGet(fullKey).then((saved) => {
       if (!cancelled && saved && Array.isArray(saved) && saved.length > 0) {
-        // Strip any lingering skeletons or invalid items from previous interrupted runs
-        const valid = saved.filter(item => !item._pending && (item.image?.base64 || item.url));
+        const valid = saved.filter(
+          (item) => !item._pending && (item.thumb?.base64 || item.image?.base64 || item._hasBlob || item.url)
+        );
+        for (const item of valid) {
+          if (item._hasBlob && item.id) persistedBlobIds.current.add(item.id);
+        }
         if (valid.length > 0) {
           setState(valid);
         }
@@ -168,19 +227,54 @@ export function usePersistedGallery(key, defaultValue = []) {
     return () => { cancelled = true; };
   }, [fullKey]);
 
-  // Save to IndexedDB on state change (debounced, strip pending items)
+  // Persist gallery index + ONLY newly added full-res blobs (never re-writes existing 8K blobs!)
   useEffect(() => {
     if (!loaded.current || mounting.current) return;
-    const timer = setTimeout(() => {
-      // If empty array, clear storage
+    const timer = setTimeout(async () => {
       if (Array.isArray(state) && state.length === 0) {
+        for (const oldId of persistedBlobIds.current) {
+          idbPutRaw(GALLERY_BLOB_PREFIX + oldId, null);
+          galleryFullImageMem.delete(oldId);
+        }
+        persistedBlobIds.current.clear();
         idbSet(fullKey, []);
         return;
       }
-      // Only persist completed items with image data (max 20)
-      const valid = state.filter(item => !item._pending && (item.image?.base64 || item.url)).slice(0, 20);
-      idbSet(fullKey, valid);
-    }, 400);
+
+      const completed = state
+        .filter((item) => !item._pending && (item.thumb?.base64 || item.image?.base64 || item._hasBlob || item.url))
+        .slice(0, 20);
+
+      const activeIds = new Set(completed.map((item) => item.id).filter(Boolean));
+
+      // Delete blobs for removed/trimmed items
+      for (const oldId of [...persistedBlobIds.current]) {
+        if (!activeIds.has(oldId)) {
+          persistedBlobIds.current.delete(oldId);
+          galleryFullImageMem.delete(oldId);
+          idbPutRaw(GALLERY_BLOB_PREFIX + oldId, null);
+        }
+      }
+
+      // Persist ONLY new full-res blobs individually
+      const indexEntries = [];
+      for (const item of completed) {
+        if (item.id && item.image?.base64 && !persistedBlobIds.current.has(item.id)) {
+          cacheFullImageMem(item.id, item.image);
+          persistedBlobIds.current.add(item.id);
+          await idbPutRaw(GALLERY_BLOB_PREFIX + item.id, item.image);
+        }
+        // Strip heavy full-res image from the index record when thumb exists (or keep lightweight reference)
+        if (item.thumb?.base64 && item.id) {
+          const { image: _omit, ...light } = item;
+          indexEntries.push({ ...light, _hasBlob: true, mimeType: item.image?.mimeType || item.mimeType || 'image/png' });
+        } else {
+          indexEntries.push(item);
+        }
+      }
+
+      idbSet(fullKey, indexEntries);
+    }, 450);
     return () => clearTimeout(timer);
   }, [fullKey, state]);
 

@@ -101,10 +101,20 @@ export function detectAspectRatio(width, height) {
   return closest.key;
 }
 
+export function base64ToBlob(base64, mimeType = 'image/png') {
+  const byteChars = atob(base64);
+  const len = byteChars.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = byteChars.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mimeType });
+}
+
 export function downloadImage(base64, mimeType, filename = 'image') {
   let finalFilename = filename;
   const safeMimeType = mimeType || 'image/png';
-  
+
   // Determine correct extension from safeMimeType
   let ext = 'png';
   if (safeMimeType) {
@@ -123,33 +133,114 @@ export function downloadImage(base64, mimeType, filename = 'image') {
   }
 
   const link = document.createElement('a');
-  link.href = `data:${safeMimeType};base64,${base64}`;
+  // Use cached Blob URL so 30-40MB 8K downloads never allocate giant data: URI strings
+  link.href = imageToDataUrl(base64, safeMimeType);
   link.download = finalFilename;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
 }
 
-// Bounded LRU cache for data URLs so multi-MB base64 strings aren't re-concatenated on every render
-const DATA_URL_CACHE = new Map();
-const DATA_URL_CACHE_MAX = 80;
+// Bounded LRU cache of Blob URLs (for large images >64KB) and data URLs (for tiny icons/thumbs).
+// Prevents 20-40MB base64 strings from being duplicated in DOM attributes or re-parsed on re-render.
+const OBJECT_URL_CACHE = new Map();
+const OBJECT_URL_CACHE_MAX = 120;
 
 export function imageToDataUrl(base64, mimeType) {
   if (!base64) return '';
   const mime = mimeType || 'image/png';
   const key = `${mime}:${base64.length}:${base64.slice(0, 24)}:${base64.slice(-24)}`;
-  const hit = DATA_URL_CACHE.get(key);
+  const hit = OBJECT_URL_CACHE.get(key);
   if (hit) {
-    // Refresh LRU position
-    DATA_URL_CACHE.delete(key);
-    DATA_URL_CACHE.set(key, hit);
-    return hit;
+    OBJECT_URL_CACHE.delete(key);
+    OBJECT_URL_CACHE.set(key, hit);
+    return hit.url;
   }
-  const url = `data:${mime};base64,${base64}`;
-  if (DATA_URL_CACHE.size >= DATA_URL_CACHE_MAX) {
-    const oldest = DATA_URL_CACHE.keys().next().value;
-    DATA_URL_CACHE.delete(oldest);
+
+  let url;
+  let isBlob = false;
+  if (base64.length > 65536 && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    try {
+      const blob = base64ToBlob(base64, mime);
+      url = URL.createObjectURL(blob);
+      isBlob = true;
+    } catch {
+      url = `data:${mime};base64,${base64}`;
+    }
+  } else {
+    url = `data:${mime};base64,${base64}`;
   }
-  DATA_URL_CACHE.set(key, url);
+
+  if (OBJECT_URL_CACHE.size >= OBJECT_URL_CACHE_MAX) {
+    const [oldestKey, oldestVal] = OBJECT_URL_CACHE.entries().next().value;
+    OBJECT_URL_CACHE.delete(oldestKey);
+    if (oldestVal?.isBlob) {
+      try { URL.revokeObjectURL(oldestVal.url); } catch {}
+    }
+  }
+  OBJECT_URL_CACHE.set(key, { url, isBlob });
   return url;
+}
+
+/**
+ * Generates a lightweight display thumbnail (~35-55KB JPEG) from a large 2K/4K/8K image
+ * using hardware-accelerated createImageBitmap so gallery cards never decode 33MP 8K textures.
+ */
+export async function createThumbnail(base64, mimeType = 'image/png', maxDim = 760, quality = 0.84) {
+  if (!base64) return null;
+  // Already tiny (<90KB base64) — skip re-encoding
+  if (base64.length < 120000) {
+    return { base64, mimeType };
+  }
+  try {
+    const blob = base64ToBlob(base64, mimeType);
+    if (typeof createImageBitmap === 'function') {
+      const probe = await createImageBitmap(blob);
+      const { width, height } = probe;
+      let targetW = width;
+      let targetH = height;
+      if (width > maxDim || height > maxDim) {
+        const ratio = Math.min(maxDim / width, maxDim / height);
+        targetW = Math.max(1, Math.round(width * ratio));
+        targetH = Math.max(1, Math.round(height * ratio));
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(probe, 0, 0, targetW, targetH);
+      probe.close();
+      const dataUrl = canvas.toDataURL('image/jpeg', quality);
+      return { base64: dataUrl.split(',')[1], mimeType: 'image/jpeg' };
+    }
+  } catch {
+    // Fallback below
+  }
+
+  // Fallback via Image element
+  return new Promise((resolve) => {
+    const img = new Image();
+    const srcUrl = imageToDataUrl(base64, mimeType);
+    img.onload = () => {
+      try {
+        let { naturalWidth: w, naturalHeight: h } = img;
+        if (w > maxDim || h > maxDim) {
+          const ratio = Math.min(maxDim / w, maxDim / h);
+          w = Math.max(1, Math.round(w * ratio));
+          h = Math.max(1, Math.round(h * ratio));
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        resolve({ base64: dataUrl.split(',')[1], mimeType: 'image/jpeg' });
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = srcUrl;
+  });
 }
