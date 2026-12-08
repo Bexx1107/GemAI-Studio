@@ -447,18 +447,20 @@ export default function App() {
             <h1 className="gem-topbar-title">{currentMeta.label}</h1>
           </div>
           <div className="flex items-center gap-2.5" data-ff-pool="mercury">
-            <a
-              href="https://github.com/Bexx1107/GemAI-Studio"
-              target="_blank"
-              rel="noopener noreferrer"
-              data-ff-drop
-              title="View GemAI-Studio on GitHub"
-              aria-label="View GemAI-Studio on GitHub"
-              className="ff-btn ff-btn-primary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center shrink-0"
-              style={{ textDecoration: 'none' }}
-            >
-              <GitHubIcon size={18} />
-            </a>
+            {!IS_LOCAL_HOST && (
+              <a
+                href="https://github.com/Bexx1107/GemAI-Studio"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-ff-drop
+                title="View GemAI-Studio on GitHub"
+                aria-label="View GemAI-Studio on GitHub"
+                className="ff-btn ff-btn-primary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center shrink-0"
+                style={{ textDecoration: 'none' }}
+              >
+                <GitHubIcon size={18} />
+              </a>
+            )}
             {!apiKey && (
               <button
                 type="button"
