@@ -162,6 +162,12 @@ function cacheFullImageMem(id, image) {
   }
 }
 
+export async function saveGalleryFullImage(id, image) {
+  if (!id || !image?.base64) return;
+  cacheFullImageMem(id, image);
+  await idbPutRaw(GALLERY_BLOB_PREFIX + id, image);
+}
+
 export async function getGalleryFullImage(id, fallbackImage = null) {
   if (fallbackImage?.base64) return fallbackImage;
   if (!id) return null;

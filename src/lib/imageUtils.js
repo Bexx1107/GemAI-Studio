@@ -101,21 +101,50 @@ export function detectAspectRatio(width, height) {
   return closest.key;
 }
 
-export function base64ToBlob(base64, mimeType = 'image/png') {
-  const byteChars = atob(base64);
-  const len = byteChars.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) {
-    bytes[i] = byteChars.charCodeAt(i);
+// Native C++ off-main-thread base64 → Blob conversion (zero JS loop freeze on 40MB 8K images!)
+export async function base64ToBlobAsync(base64, mimeType = 'image/png') {
+  try {
+    const res = await fetch(`data:${mimeType};base64,${base64}`);
+    return await res.blob();
+  } catch {
+    const byteChars = atob(base64);
+    const len = byteChars.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) bytes[i] = byteChars.charCodeAt(i);
+    return new Blob([bytes], { type: mimeType });
   }
-  return new Blob([bytes], { type: mimeType });
 }
 
-export function downloadImage(base64, mimeType, filename = 'image') {
+// Bounded LRU cache for Blob URLs (async, off-main-thread for large 4K/8K images)
+const BLOB_URL_CACHE = new Map();
+const BLOB_URL_CACHE_MAX = 60;
+
+export async function imageToBlobUrlAsync(base64, mimeType = 'image/png') {
+  if (!base64) return '';
+  const mime = mimeType || 'image/png';
+  if (base64.length <= 120000) return `data:${mime};base64,${base64}`;
+  const key = `${mime}:${base64.length}:${base64.slice(0, 24)}:${base64.slice(-24)}`;
+  const hit = BLOB_URL_CACHE.get(key);
+  if (hit) {
+    BLOB_URL_CACHE.delete(key);
+    BLOB_URL_CACHE.set(key, hit);
+    return hit;
+  }
+  const blob = await base64ToBlobAsync(base64, mime);
+  const url = URL.createObjectURL(blob);
+  if (BLOB_URL_CACHE.size >= BLOB_URL_CACHE_MAX) {
+    const [oldestKey, oldestUrl] = BLOB_URL_CACHE.entries().next().value;
+    BLOB_URL_CACHE.delete(oldestKey);
+    try { URL.revokeObjectURL(oldestUrl); } catch {}
+  }
+  BLOB_URL_CACHE.set(key, url);
+  return url;
+}
+
+export async function downloadImage(base64, mimeType, filename = 'image') {
   let finalFilename = filename;
   const safeMimeType = mimeType || 'image/png';
 
-  // Determine correct extension from safeMimeType
   let ext = 'png';
   if (safeMimeType) {
     if (safeMimeType.includes('jpeg') || safeMimeType.includes('jpg')) ext = 'jpg';
@@ -123,7 +152,6 @@ export function downloadImage(base64, mimeType, filename = 'image') {
     else if (safeMimeType.includes('gif')) ext = 'gif';
   }
 
-  // Swap out the existing extension if present, or append
   if (finalFilename.includes('.')) {
     const parts = finalFilename.split('.');
     parts.pop();
@@ -132,84 +160,64 @@ export function downloadImage(base64, mimeType, filename = 'image') {
     finalFilename = `${finalFilename}.${ext}`;
   }
 
+  const href = await imageToBlobUrlAsync(base64, safeMimeType);
   const link = document.createElement('a');
-  // Use cached Blob URL so 30-40MB 8K downloads never allocate giant data: URI strings
-  link.href = imageToDataUrl(base64, safeMimeType);
+  link.href = href;
   link.download = finalFilename;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
 }
 
-// Bounded LRU cache of Blob URLs (for large images >64KB) and data URLs (for tiny icons/thumbs).
-// Prevents 20-40MB base64 strings from being duplicated in DOM attributes or re-parsed on re-render.
-const OBJECT_URL_CACHE = new Map();
-const OBJECT_URL_CACHE_MAX = 120;
+// Fast synchronous URL helper (returns cached Blob URL if already converted, else data: URL — never runs a 30M-byte JS loop in render!)
+const DATA_URL_CACHE = new Map();
+const DATA_URL_CACHE_MAX = 120;
 
 export function imageToDataUrl(base64, mimeType) {
   if (!base64) return '';
   const mime = mimeType || 'image/png';
   const key = `${mime}:${base64.length}:${base64.slice(0, 24)}:${base64.slice(-24)}`;
-  const hit = OBJECT_URL_CACHE.get(key);
+  const blobHit = BLOB_URL_CACHE.get(key);
+  if (blobHit) return blobHit;
+  const hit = DATA_URL_CACHE.get(key);
   if (hit) {
-    OBJECT_URL_CACHE.delete(key);
-    OBJECT_URL_CACHE.set(key, hit);
-    return hit.url;
+    DATA_URL_CACHE.delete(key);
+    DATA_URL_CACHE.set(key, hit);
+    return hit;
   }
-
-  let url;
-  let isBlob = false;
-  if (base64.length > 65536 && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-    try {
-      const blob = base64ToBlob(base64, mime);
-      url = URL.createObjectURL(blob);
-      isBlob = true;
-    } catch {
-      url = `data:${mime};base64,${base64}`;
-    }
-  } else {
-    url = `data:${mime};base64,${base64}`;
+  const url = `data:${mime};base64,${base64}`;
+  if (DATA_URL_CACHE.size >= DATA_URL_CACHE_MAX) {
+    const oldest = DATA_URL_CACHE.keys().next().value;
+    DATA_URL_CACHE.delete(oldest);
   }
-
-  if (OBJECT_URL_CACHE.size >= OBJECT_URL_CACHE_MAX) {
-    const [oldestKey, oldestVal] = OBJECT_URL_CACHE.entries().next().value;
-    OBJECT_URL_CACHE.delete(oldestKey);
-    if (oldestVal?.isBlob) {
-      try { URL.revokeObjectURL(oldestVal.url); } catch {}
-    }
-  }
-  OBJECT_URL_CACHE.set(key, { url, isBlob });
+  DATA_URL_CACHE.set(key, url);
   return url;
 }
 
 /**
- * Generates a lightweight display thumbnail (~35-55KB JPEG) from a large 2K/4K/8K image
- * using hardware-accelerated createImageBitmap so gallery cards never decode 33MP 8K textures.
+ * Generates a lightweight display thumbnail (~30-45KB JPEG) off the main thread
+ * using native C++ fetch()->blob() + createImageBitmap({ resizeWidth }) so 8K images
+ * never freeze the UI or allocate 132MB GPU textures in the gallery grid.
  */
-export async function createThumbnail(base64, mimeType = 'image/png', maxDim = 760, quality = 0.84) {
+export async function createThumbnail(base64, mimeType = 'image/png', maxDim = 640, quality = 0.82) {
   if (!base64) return null;
-  // Already tiny (<90KB base64) — skip re-encoding
-  if (base64.length < 120000) {
+  if (base64.length < 100000) {
     return { base64, mimeType };
   }
   try {
-    const blob = base64ToBlob(base64, mimeType);
+    const blob = await base64ToBlobAsync(base64, mimeType);
     if (typeof createImageBitmap === 'function') {
-      const probe = await createImageBitmap(blob);
-      const { width, height } = probe;
-      let targetW = width;
-      let targetH = height;
-      if (width > maxDim || height > maxDim) {
-        const ratio = Math.min(maxDim / width, maxDim / height);
-        targetW = Math.max(1, Math.round(width * ratio));
-        targetH = Math.max(1, Math.round(height * ratio));
-      }
+      // Resize directly during C++ decode (avoids ever allocating a 7680×4320 full bitmap!)
+      const bmp = await createImageBitmap(blob, {
+        resizeWidth: maxDim,
+        resizeQuality: 'medium',
+      });
       const canvas = document.createElement('canvas');
-      canvas.width = targetW;
-      canvas.height = targetH;
+      canvas.width = bmp.width;
+      canvas.height = bmp.height;
       const ctx = canvas.getContext('2d');
-      ctx.drawImage(probe, 0, 0, targetW, targetH);
-      probe.close();
+      ctx.drawImage(bmp, 0, 0);
+      bmp.close();
       const dataUrl = canvas.toDataURL('image/jpeg', quality);
       return { base64: dataUrl.split(',')[1], mimeType: 'image/jpeg' };
     }
@@ -217,10 +225,8 @@ export async function createThumbnail(base64, mimeType = 'image/png', maxDim = 7
     // Fallback below
   }
 
-  // Fallback via Image element
   return new Promise((resolve) => {
     const img = new Image();
-    const srcUrl = imageToDataUrl(base64, mimeType);
     img.onload = () => {
       try {
         let { naturalWidth: w, naturalHeight: h } = img;
@@ -241,6 +247,6 @@ export async function createThumbnail(base64, mimeType = 'image/png', maxDim = 7
       }
     };
     img.onerror = () => resolve(null);
-    img.src = srcUrl;
+    img.src = `data:${mimeType};base64,${base64}`;
   });
 }

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo, memo } from 'react';
-import { usePersistedState, usePersistedImages, usePersistedGallery, getGalleryFullImage } from '../../lib/usePersistedState';
+import { usePersistedState, usePersistedImages, usePersistedGallery, getGalleryFullImage, saveGalleryFullImage } from '../../lib/usePersistedState';
 import { estimateLiveCost } from '../../lib/usageTracker';
 import { 
   Sparkles, MapPin, ChevronDown, ChevronRight, Link2, Pause, Users, 
@@ -17,7 +17,7 @@ import DraggableCardList from '../DraggableCardList';
 import MentionTextarea from './MentionTextarea';
 import { generateImage, generateLocationDescription } from '../../lib/gemini';
 import { MODELS, STYLE_GUIDES, MODEL_DISPLAY, ASPECT_RATIOS } from '../../lib/constants';
-import { imageToDataUrl, downloadImage, createThumbnail } from '../../lib/imageUtils';
+import { imageToDataUrl, imageToBlobUrlAsync, downloadImage, createThumbnail } from '../../lib/imageUtils';
 import AdvancedSettings, { useAdvancedSettings, getAdvancedConfig } from './AdvancedSettings';
 
 const TYPE_DEFAULTS = {
@@ -919,10 +919,17 @@ const CanvasGallery = memo(function CanvasGallery({
                       setGalleryResults(prev => prev.map(r => r.id === item.id ? { ...r, _error: undefined, _pending: true } : r));
                       generateImage(apiKey, { ...buildGenArgs(), prompt: item.prompt })
                         .then(async (r) => {
+                          if (r?.image?.base64) {
+                            await saveGalleryFullImage(item.id, r.image);
+                          }
                           const thumb = r?.image?.base64
                             ? await createThumbnail(r.image.base64, r.image.mimeType)
                             : null;
-                          setGalleryResults(prev => prev.map(g => g.id === item.id ? { ...g, image: r.image, thumb, mimeType: r.image?.mimeType, text: r.text, apiPayload: r.apiPayload, _pending: false } : g));
+                          setGalleryResults(prev => prev.map(g => {
+                            if (g.id !== item.id) return g;
+                            const { image: _omit, ...rest } = g;
+                            return { ...rest, thumb, _hasBlob: Boolean(r?.image?.base64), mimeType: r.image?.mimeType, text: r.text, apiPayload: r.apiPayload, _pending: false };
+                          }));
                         })
                         .catch(e => setGalleryResults(prev => prev.map(g => g.id === item.id ? { ...g, _pending: false, _error: e.message } : g)));
                     }}
@@ -940,20 +947,20 @@ const CanvasGallery = memo(function CanvasGallery({
             );
           }
 
-          const displayImg = item.thumb || item.image;
-          if (!displayImg?.base64) return null;
-          const imgSrc = imageToDataUrl(displayImg.base64, displayImg.mimeType);
+          const displayImg = item.thumb || (item.image?.base64 && item.image.base64.length < 250000 ? item.image : null);
+          const hasAnyImage = Boolean(displayImg?.base64 || item.image?.base64 || item._hasBlob);
+          if (!hasAnyImage) return null;
+          const imgSrc = displayImg?.base64 ? imageToDataUrl(displayImg.base64, displayImg.mimeType) : null;
 
           // Completed Result Card
           const metaAspect = item.apiPayload?.generationConfig?.imageConfig?.aspectRatio || item.aspectRatio || null;
-          const metaExt = ((item.mimeType || item.image?.mimeType || displayImg.mimeType)?.split('/')[1] || 'png').toUpperCase().replace('JPEG', 'JPG');
+          const metaExt = ((item.mimeType || item.image?.mimeType || displayImg?.mimeType)?.split('/')[1] || 'png').toUpperCase().replace('JPEG', 'JPG');
           const showSaveLabel = galleryColumns === 1;
           return (
             <div
               key={item.id}
               className="studio-card ff-surface rounded-[24px] p-2.5 flex flex-col gap-2.5 group transition-all duration-300 min-w-0 overflow-hidden"
               style={{
-                animationDelay: `${(i % 4) * 50}ms`,
                 contentVisibility: 'auto',
                 containIntrinsicSize: '300px 360px',
               }}
@@ -967,13 +974,19 @@ const CanvasGallery = memo(function CanvasGallery({
                   openPreviewList(completedGalleryItems, targetIdx >= 0 ? targetIdx : 0);
                 }}
               >
-                <img
-                  src={imgSrc}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  className={`w-full block ${galleryColumns === 1 ? 'max-h-[75vh] object-contain' : 'aspect-square object-cover'} group-hover:scale-[1.03] transition-transform duration-500 ease-out`}
-                />
+                {imgSrc ? (
+                  <img
+                    src={imgSrc}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className={`w-full block ${galleryColumns === 1 ? 'max-h-[75vh] object-contain' : 'aspect-square object-cover'} group-hover:scale-[1.03] transition-transform duration-500 ease-out`}
+                  />
+                ) : (
+                  <div className="w-full aspect-square flex items-center justify-center animate-pulse" style={{ background: 'var(--ground)' }}>
+                    <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: 'var(--fg-faint)' }}>Optimizing preview…</span>
+                  </div>
+                )}
 
                 {/* Quiet top hover sheen */}
                 <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/45 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
@@ -1008,19 +1021,18 @@ const CanvasGallery = memo(function CanvasGallery({
                 {item.prompt}
               </p>
 
-              {/* Live Ferrofluid Mercury Action Pool */}
+              {/* Card Action Bar (standalone buttons — avoids 15 simultaneous SVG Gaussian blur compositor layers) */}
               <div
                 className="flex items-center justify-between gap-2 pt-0.5 px-0.5 min-w-0"
-                data-ff-pool="mercury"
                 onClick={e => e.stopPropagation()}
               >
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    data-ff-drop
                     onClick={async (e) => {
                       e.stopPropagation();
                       const full = await getGalleryFullImage(item.id, item.image) || displayImg;
+                      if (!full?.base64) return;
                       setGeneralRefs(prev => [
                         ...(prev || []),
                         {
@@ -1031,7 +1043,7 @@ const CanvasGallery = memo(function CanvasGallery({
                         }
                       ]);
                     }}
-                    className="ff-btn ff-btn-secondary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center shrink-0"
+                    className="ff-btn ff-btn-standalone ff-btn-secondary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center shrink-0"
                     title="Add to reference images"
                     aria-label="Add to reference images"
                   >
@@ -1040,13 +1052,12 @@ const CanvasGallery = memo(function CanvasGallery({
                   {onSendToContinueScene && (
                     <button
                       type="button"
-                      data-ff-drop
                       onClick={async (e) => {
                         e.stopPropagation();
                         const full = await getGalleryFullImage(item.id, item.image) || displayImg;
-                        onSendToContinueScene(full);
+                        if (full?.base64) onSendToContinueScene(full);
                       }}
-                      className="ff-btn ff-btn-secondary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center shrink-0"
+                      className="ff-btn ff-btn-standalone ff-btn-secondary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center shrink-0"
                       title="Send to Continue Scene"
                       aria-label="Send to Continue Scene"
                     >
@@ -1058,16 +1069,15 @@ const CanvasGallery = memo(function CanvasGallery({
 
                 <button
                   type="button"
-                  data-ff-drop
                   onClick={async (e) => {
                     e.stopPropagation();
                     const full = await getGalleryFullImage(item.id, item.image) || displayImg;
-                    downloadImage(full.base64, full.mimeType, `gen_${item.id.slice(0, 8)}.png`);
+                    if (full?.base64) downloadImage(full.base64, full.mimeType, `gen_${item.id.slice(0, 8)}.png`);
                   }}
                   className={
                     showSaveLabel
-                      ? 'ff-btn ff-btn-primary ff-btn-sm !h-8 !px-3.5 shrink-0'
-                      : 'ff-btn ff-btn-primary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center shrink-0'
+                      ? 'ff-btn ff-btn-standalone ff-btn-primary ff-btn-sm !h-8 !px-3.5 shrink-0'
+                      : 'ff-btn ff-btn-standalone ff-btn-primary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center shrink-0'
                   }
                   title="Download image"
                   aria-label="Download image"
@@ -1261,22 +1271,23 @@ export default function GenerationSubTab({ apiKey, onHistoryAdd, onSendToContinu
     ? previewItems[previewIndex] 
     : null;
 
-  // Upgrade Lightbox src from instant thumbnail → crisp full-res 8K Blob URL on demand
+  // Upgrade Lightbox src from instant thumbnail → crisp full-res 8K Blob URL off the main thread
   const [lightboxFullSrc, setLightboxFullSrc] = useState(null);
   useEffect(() => {
     let cancelled = false;
     setLightboxFullSrc(null);
     if (!currentPreviewItem?.id) return;
-    getGalleryFullImage(currentPreviewItem.id, currentPreviewItem.fullImage).then((full) => {
+    getGalleryFullImage(currentPreviewItem.id, currentPreviewItem.fullImage).then(async (full) => {
       if (!cancelled && full?.base64) {
-        setLightboxFullSrc(imageToDataUrl(full.base64, full.mimeType));
+        const blobUrl = await imageToBlobUrlAsync(full.base64, full.mimeType);
+        if (!cancelled) setLightboxFullSrc(blobUrl);
       }
     });
     return () => { cancelled = true; };
   }, [currentPreviewItem]);
 
-  // Background migration: generate ~45KB thumbnails for any legacy full-res items already in gallery
-  // so existing 8K images immediately stop hogging 800MB+ GPU VRAM.
+  // One-time background migration: convert legacy full-res items into ~35KB thumbs,
+  // save their full-res blobs individually to IndexedDB, and strip the 30MB strings from React RAM!
   const migratingIdsRef = useRef(new Set());
   useEffect(() => {
     const needsThumb = galleryResults.filter(
@@ -1288,12 +1299,19 @@ export default function GenerationSubTab({ apiKey, onHistoryAdd, onSendToContinu
       for (const item of needsThumb) {
         if (cancelled) break;
         migratingIdsRef.current.add(item.id);
+        await saveGalleryFullImage(item.id, item.image);
         const thumb = await createThumbnail(item.image.base64, item.image.mimeType);
         if (!cancelled && thumb?.base64) {
           setGalleryResults((prev) =>
-            prev.map((g) => (g.id === item.id ? { ...g, thumb, mimeType: g.image?.mimeType || g.mimeType } : g))
+            prev.map((g) => {
+              if (g.id !== item.id) return g;
+              const { image: _stripped, ...rest } = g;
+              return { ...rest, thumb, _hasBlob: true, mimeType: g.image?.mimeType || g.mimeType || 'image/png' };
+            })
           );
         }
+        // Yield a frame so UI stays 60fps while migrating existing 8K items
+        await new Promise((r) => setTimeout(r, 16));
       }
     })();
     return () => { cancelled = true; };
@@ -1394,11 +1412,13 @@ export default function GenerationSubTab({ apiKey, onHistoryAdd, onSendToContinu
           if (!r?.image?.base64) {
             throw new Error('Generation failed: No image returned from the model.');
           }
-          // Downscale to a ~45KB JPEG thumbnail for silky-smooth 60fps gallery cards while keeping full-res 8K intact
+          // Persist full-res 8K blob directly to its own IndexedDB key & keep only ~35KB thumb in React RAM
+          const itemId = `${batchId}-${i}`;
+          await saveGalleryFullImage(itemId, r.image);
           const thumb = await createThumbnail(r.image.base64, r.image.mimeType);
           setGalleryResults(prev => prev.map(item =>
-            item.id === `${batchId}-${i}` 
-              ? { ...item, image: r.image, thumb, mimeType: r.image.mimeType, text: r.text, apiPayload: r.apiPayload, _pending: false } 
+            item.id === itemId
+              ? { ...item, thumb, _hasBlob: true, mimeType: r.image.mimeType, text: r.text, apiPayload: r.apiPayload, _pending: false }
               : item
           ));
           onHistoryAdd?.({ subTab: 'generation', model: MODELS[modelKey]?.label || modelKey || 'Banana Fast', prompt: currentPrompt, result: r });
