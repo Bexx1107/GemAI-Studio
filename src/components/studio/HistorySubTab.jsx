@@ -95,9 +95,14 @@ function timeAgo(ts) {
   return new Date(ts).toLocaleDateString();
 }
 
+const IS_LOCAL_HOST =
+  typeof window !== 'undefined' &&
+  ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
+
 export default function HistorySubTab({ refreshKey, isActive, onLoadStitcherProject }) {
+  const [hostedCopied, setHostedCopied] = useState(false);
   const [images, setImages] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(IS_LOCAL_HOST);
   const [previewIndex, setPreviewIndex] = useState(-1);
   const [selected, setSelected] = useState(new Set());
   const [selectMode, setSelectMode] = useState(false);
@@ -118,6 +123,7 @@ export default function HistorySubTab({ refreshKey, isActive, onLoadStitcherProj
   const cols = ZOOM_LEVELS[zoomIdx];
 
   const loadImages = async () => {
+    if (!IS_LOCAL_HOST) return;
     setLoading(true);
     try {
       const imgs = await listImages();
@@ -133,12 +139,13 @@ export default function HistorySubTab({ refreshKey, isActive, onLoadStitcherProj
   };
 
   useEffect(() => {
-    if (isActive !== false) {
+    if (IS_LOCAL_HOST && isActive !== false) {
       loadImages();
     }
   }, [isActive, refreshKey]);
 
   const loadProjects = useCallback(async () => {
+    if (!IS_LOCAL_HOST) return;
     setProjectsLoading(true);
     try {
       const list = await listProjects();
@@ -151,12 +158,79 @@ export default function HistorySubTab({ refreshKey, isActive, onLoadStitcherProj
   }, []);
 
   useEffect(() => {
-    if (filter === 'projects') loadProjects();
+    if (IS_LOCAL_HOST && filter === 'projects') loadProjects();
   }, [filter, loadProjects]);
 
   useEffect(() => {
     if (!isActive) setVisibleCount(PAGE_SIZE);
   }, [isActive]);
+
+  if (!IS_LOCAL_HOST) {
+    const runCmd = 'git clone https://github.com/Bexx1107/GemAI-Studio.git && cd GemAI-Studio && go run .';
+    return (
+      <div className="flex-1 flex items-center justify-center p-6">
+        <div
+          className="studio-card ff-surface max-w-lg w-full p-6 rounded-[24px] flex flex-col gap-4"
+          style={{ border: '1px solid var(--edge-strong)' }}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-[16px] font-semibold tracking-tight" style={{ color: 'var(--fg)' }}>
+                Local Disk Archive
+              </h2>
+              <p className="text-[12px] mt-0.5" style={{ color: 'var(--fg-faint)' }}>
+                Hosted web preview · Zero server storage
+              </p>
+            </div>
+            <span
+              className="px-2.5 py-1 rounded-full text-[10.5px] font-mono uppercase tracking-wider"
+              style={{ background: 'var(--ground)', border: '1px solid var(--edge)', color: 'var(--fg-muted)' }}
+            >
+              Localhost Only
+            </span>
+          </div>
+
+          <p className="text-[13px] leading-relaxed" style={{ color: 'var(--fg-muted)' }}>
+            Nothing you generate on this public preview is ever uploaded to a server. Your recent outputs stay locally inside your browser&apos;s <strong style={{ color: 'var(--fg)' }}>Generate</strong> canvas gallery.
+          </p>
+
+          <p className="text-[13px] leading-relaxed" style={{ color: 'var(--fg-muted)' }}>
+            Run <strong style={{ color: 'var(--fg)' }}>gemAI studio</strong> locally to unlock the full 20 GB disk archive, Stitcher projects, MCP server, and REST API:
+          </p>
+
+          <div
+            className="rounded-xl p-3 font-mono text-[11.5px] flex items-center justify-between gap-3 overflow-x-auto"
+            style={{ background: 'var(--ground)', border: '1px solid var(--edge)', color: 'var(--fg)' }}
+          >
+            <code className="whitespace-nowrap">{runCmd}</code>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(runCmd);
+                setHostedCopied(true);
+                setTimeout(() => setHostedCopied(false), 1800);
+              }}
+              className="ff-btn ff-btn-standalone ff-btn-secondary ff-btn-sm shrink-0"
+            >
+              {hostedCopied ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-end pt-1">
+            <a
+              href="https://github.com/Bexx1107/GemAI-Studio"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ff-btn ff-btn-standalone ff-btn-primary ff-btn-sm"
+              style={{ textDecoration: 'none' }}
+            >
+              View on GitHub
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const handleDelete = async (id) => {
     try {

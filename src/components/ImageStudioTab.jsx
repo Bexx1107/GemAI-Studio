@@ -9,6 +9,10 @@ const CharacterBuilderSubTab = lazy(() => import('./studio/CharacterBuilderSubTa
 const StitcherSubTab = lazy(() => import('./studio/StitcherSubTab'));
 const HistorySubTab = lazy(() => import('./studio/HistorySubTab'));
 
+const IS_LOCAL_HOST =
+  typeof window !== 'undefined' &&
+  ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
+
 export default function ImageStudioTab({
   apiKey,
   activeSubTab = 'generation',
@@ -39,7 +43,7 @@ export default function ImageStudioTab({
   }, [toastVisible]);
 
   const addToHistory = useCallback(async (entry) => {
-    if (!entry.result?.image) return;
+    if (!IS_LOCAL_HOST || !entry.result?.image) return;
     try {
       const result = await saveImage({
         base64: entry.result.image.base64,
