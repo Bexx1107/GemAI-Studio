@@ -1,74 +1,79 @@
 import { useEffect, useRef } from 'react';
 
+const TWO_PI = Math.PI * 2;
+const N = 720;
+const RING_SEGS = 96;
+const DOT_BUCKETS = 8;
+
+// Precompute immutable Fibonacci sphere & orbital ring geometry once at module load
+const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+const PTS_X = new Float32Array(N);
+const PTS_Y = new Float32Array(N);
+const PTS_Z = new Float32Array(N);
+const PTS_PHI4 = new Float32Array(N);
+const PTS_PHI6 = new Float32Array(N);
+const PTS_THETA3 = new Float32Array(N);
+for (let i = 0; i < N; i++) {
+  const y = 1 - (i / (N - 1)) * 2;
+  const r = Math.sqrt(Math.max(0, 1 - y * y));
+  const theta = GOLDEN * i;
+  PTS_X[i] = Math.cos(theta) * r;
+  PTS_Y[i] = y;
+  PTS_Z[i] = Math.sin(theta) * r;
+  const phi = Math.acos(y);
+  PTS_PHI4[i] = phi * 4;
+  PTS_PHI6[i] = phi * 6;
+  PTS_THETA3[i] = theta * 3;
+}
+
+const RING_B_X = new Float32Array(RING_SEGS);
+const RING_B_Y = new Float32Array(RING_SEGS);
+const RING_B_Z = new Float32Array(RING_SEGS);
+const RING_C_X = new Float32Array(RING_SEGS);
+const RING_C_Y = new Float32Array(RING_SEGS);
+const RING_C_Z = new Float32Array(RING_SEGS);
+for (let i = 0; i < RING_SEGS; i++) {
+  const a = (i / RING_SEGS) * TWO_PI;
+  const ca = Math.cos(a);
+  const sa = Math.sin(a);
+  RING_B_X[i] = ca * 1.16;
+  RING_B_Y[i] = sa * 0.82 * 1.16;
+  RING_B_Z[i] = sa * 0.57 * 1.16;
+  RING_C_X[i] = ca * 0.55 * 1.07;
+  RING_C_Y[i] = sa * 1.07;
+  RING_C_Z[i] = ca * 0.83 * 1.07;
+}
+
 /**
- * High-precision minimal 3D Ferrofluid Mercury point-cloud sculpture
- * (pure Canvas 2D perspective projection, zero Three.js overhead).
- * Dynamically tracks the visible empty canvas (.studio-preview or .gem-main)
- * and glides smoothly whenever the sidebar collapses/expands or tabs switch.
+ * High-precision minimal 3D Ferrofluid Mercury point-cloud sculpture.
+ * Zero per-frame heap allocations, alpha-bucketed batch rendering (8 draw calls instead of 720),
+ * cached layout metrics, and automatic pause when tab is hidden.
  */
 export default function FerroField3D({ theme = 'dark' }) {
   const canvasRef = useRef(null);
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-    // Precompute 720 fine Fibonacci sphere unit vectors
-    const N = 720;
-    const golden = Math.PI * (3 - Math.sqrt(5));
-    const pts = new Array(N);
-    for (let i = 0; i < N; i++) {
-      const y = 1 - (i / (N - 1)) * 2;
-      const r = Math.sqrt(Math.max(0, 1 - y * y));
-      const theta = golden * i;
-      pts[i] = {
-        x: Math.cos(theta) * r,
-        y,
-        z: Math.sin(theta) * r,
-        phi: Math.acos(y),
-        theta,
-      };
-    }
-
-    // Fine orbital rings (96 segments each for razor-smooth curves)
-    const RING_SEGS = 96;
-    const ringA = [];
-    const ringB = [];
-    const ringC = [];
-    for (let i = 0; i < RING_SEGS; i++) {
-      const a = (i / RING_SEGS) * Math.PI * 2;
-      const ca = Math.cos(a);
-      const sa = Math.sin(a);
-      ringA.push({ x: ca, y: 0, z: sa });
-      ringB.push({ x: ca, y: sa * 0.82, z: sa * 0.57 });
-      ringC.push({ x: ca * 0.55, y: sa, z: ca * 0.83 });
-    }
-
     let w = 0;
     let h = 0;
-    const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      w = Math.max(1, Math.floor(rect.width));
-      h = Math.max(1, Math.floor(rect.height));
-      canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    resize();
-    const ro = new ResizeObserver(resize);
-    ro.observe(canvas);
+    let rectLeft = 0;
+    let rectTop = 0;
+    let rectW = 1;
+    let rectH = 1;
 
-    // Measure the active visible canvas region so the 3D sculpture centers under it
-    // and smoothly glides whenever the sidebar toggles or tabs change.
     const measureTarget = () => {
       const previews = document.querySelectorAll('.studio-preview');
-      for (const el of previews) {
-        const r = el.getBoundingClientRect();
+      for (let i = 0; i < previews.length; i++) {
+        const r = previews[i].getBoundingClientRect();
         if (r.width > 120 && r.height > 120) {
           return {
             cx: r.left + r.width * 0.5,
@@ -95,55 +100,109 @@ export default function FerroField3D({ theme = 'dark' }) {
       };
     };
 
-    const initTarget = measureTarget();
-    let curCX = initTarget.cx;
-    let curCY = initTarget.cy;
-    let curR = initTarget.radius;
+    let targetLayout = { cx: 600, cy: 400, radius: 220 };
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      rectLeft = rect.left;
+      rectTop = rect.top;
+      rectW = Math.max(1, rect.width);
+      rectH = Math.max(1, rect.height);
+      w = Math.max(1, Math.floor(rectW));
+      h = Math.max(1, Math.floor(rectH));
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      targetLayout = measureTarget();
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(canvas);
 
-    // Gentle cursor parallax target
+    let curCX = targetLayout.cx;
+    let curCY = targetLayout.cy;
+    let curR = targetLayout.radius;
+
+    // Gentle cursor parallax using cached rect (zero getBoundingClientRect on pointermove!)
     let targetMX = 0;
     let targetMY = 0;
     let mx = 0;
     let my = 0;
     const onPointerMove = (e) => {
-      const rect = canvas.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      targetMX = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-      targetMY = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+      targetMX = ((e.clientX - rectLeft) / rectW - 0.5) * 2;
+      targetMY = ((e.clientY - rectTop) / rectH - 0.5) * 2;
     };
     window.addEventListener('pointermove', onPointerMove, { passive: true });
+
+    // Pre-allocated bucket buffers for zero-GC batched dot rendering
+    const bucketX = Array.from({ length: DOT_BUCKETS }, () => new Float32Array(N));
+    const bucketY = Array.from({ length: DOT_BUCKETS }, () => new Float32Array(N));
+    const bucketR = Array.from({ length: DOT_BUCKETS }, () => new Float32Array(N));
+    const bucketLen = new Int32Array(DOT_BUCKETS);
+
+    // Pre-allocated ring projection buffers
+    const ringSX = new Float32Array(RING_SEGS + 1);
+    const ringSY = new Float32Array(RING_SEGS + 1);
+    const ringZ = new Float32Array(RING_SEGS + 1);
+
+    const drawRing = (rxArr, ryArr, rzArr, rotX, rotY, cx, cy, baseRadius, fov, inkRGB, maxAlpha) => {
+      const cosY = Math.cos(rotY);
+      const sinY = Math.sin(rotY);
+      const cosX = Math.cos(rotX);
+      const sinX = Math.sin(rotX);
+
+      for (let i = 0; i < RING_SEGS; i++) {
+        const px = rxArr[i];
+        const py = ryArr[i];
+        const pz = rzArr[i];
+        const x1 = px * cosY - pz * sinY;
+        const z1 = px * sinY + pz * cosY;
+        const y2 = py * cosX - z1 * sinX;
+        const z2 = py * sinX + z1 * cosX;
+        const depth = fov / (fov + z2);
+        ringSX[i] = cx + x1 * baseRadius * depth;
+        ringSY[i] = cy + y2 * baseRadius * depth;
+        ringZ[i] = z2;
+      }
+      ringSX[RING_SEGS] = ringSX[0];
+      ringSY[RING_SEGS] = ringSY[0];
+      ringZ[RING_SEGS] = ringZ[0];
+
+      // Batch ring into 2 depth passes (back half & front half) = 2 draw calls instead of 96!
+      ctx.lineWidth = 0.65;
+      ctx.strokeStyle = `rgba(${inkRGB}, ${(maxAlpha * 0.42).toFixed(3)})`;
+      ctx.beginPath();
+      for (let i = 0; i < RING_SEGS; i++) {
+        if (ringZ[i] >= 0) {
+          ctx.moveTo(ringSX[i], ringSY[i]);
+          ctx.lineTo(ringSX[i + 1], ringSY[i + 1]);
+        }
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(${inkRGB}, ${maxAlpha.toFixed(3)})`;
+      ctx.beginPath();
+      for (let i = 0; i < RING_SEGS; i++) {
+        if (ringZ[i] < 0) {
+          ctx.moveTo(ringSX[i], ringSY[i]);
+          ctx.lineTo(ringSX[i + 1], ringSY[i + 1]);
+        }
+      }
+      ctx.stroke();
+    };
 
     const t0 = performance.now();
     let rafId = 0;
     let frameCount = 0;
-    let targetLayout = initTarget;
-
-    const project = (x, y, z, cx, cy, scale, fov) => {
-      const depth = fov / (fov + z);
-      return {
-        sx: cx + x * scale * depth,
-        sy: cy + y * scale * depth,
-        depth,
-        z,
-      };
-    };
-
-    const rotateXY = (x, y, z, ax, ay) => {
-      const cosY = Math.cos(ay);
-      const sinY = Math.sin(ay);
-      const x1 = x * cosY - z * sinY;
-      const z1 = x * sinY + z * cosY;
-      const cosX = Math.cos(ax);
-      const sinX = Math.sin(ax);
-      const y2 = y * cosX - z1 * sinX;
-      const z2 = y * sinX + z1 * cosX;
-      return [x1, y2, z2];
-    };
+    let paused = document.hidden;
 
     const draw = (now) => {
+      if (paused) {
+        rafId = 0;
+        return;
+      }
       frameCount++;
-      // Re-measure active preview layout every 6 frames (~10Hz) for zero layout thrash
-      if (frameCount % 6 === 0) {
+      // Re-measure active preview layout every 24 frames (~2.5Hz) to track sidebar/tab transitions
+      if (frameCount % 24 === 0) {
         targetLayout = measureTarget();
       }
 
@@ -156,7 +215,7 @@ export default function FerroField3D({ theme = 'dark' }) {
       mx += (targetMX - mx) * 0.04;
       my += (targetMY - my) * 0.04;
 
-      const isLight = theme === 'light';
+      const isLight = themeRef.current === 'light';
       const inkRGB = isLight ? '18, 18, 22' : '244, 244, 248';
 
       ctx.clearRect(0, 0, w, h);
@@ -176,73 +235,67 @@ export default function FerroField3D({ theme = 'dark' }) {
       halo.addColorStop(1, `rgba(${inkRGB}, 0)`);
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(cx, cy, baseRadius * 1.45, 0, Math.PI * 2);
+      ctx.arc(cx, cy, baseRadius * 1.45, 0, TWO_PI);
       ctx.fill();
 
-      // Depth-faded ultra-fine orbital rings
-      const drawRing = (ring, rScale, rxOffset, ryOffset, maxAlpha, withGlint) => {
-        ctx.lineWidth = 0.65;
-        let prev = null;
-        let glintPt = null;
-        const glintIdx = Math.floor(((t * 14) % RING_SEGS + RING_SEGS) % RING_SEGS);
+      // Depth-faded ultra-fine orbital rings (4 total stroke calls)
+      drawRing(RING_B_X, RING_B_Y, RING_B_Z, rotX - 0.52, rotY + t * 0.24, cx, cy, baseRadius, fov, inkRGB, isLight ? 0.06 : 0.075);
+      drawRing(RING_C_X, RING_C_Y, RING_C_Z, rotX + 0.72, rotY - t * 0.18, cx, cy, baseRadius, fov, inkRGB, isLight ? 0.045 : 0.055);
 
-        for (let i = 0; i <= ring.length; i++) {
-          const idx = i % ring.length;
-          const p = ring[idx];
-          const [rx, ry, rz] = rotateXY(p.x * rScale, p.y * rScale, p.z * rScale, rotX + rxOffset, rotY + ryOffset);
-          const pr = project(rx, ry, rz, cx, cy, baseRadius, fov);
-          if (withGlint && i === glintIdx) glintPt = pr;
-          if (prev) {
-            const zMid = (prev.z + pr.z) * 0.5;
-            const front = Math.max(0, Math.min(1, (1.3 - zMid) / 2.6));
-            const a = maxAlpha * (0.28 + front * 0.72);
-            ctx.strokeStyle = `rgba(${inkRGB}, ${a.toFixed(3)})`;
-            ctx.beginPath();
-            ctx.moveTo(prev.sx, prev.sy);
-            ctx.lineTo(pr.sx, pr.sy);
-            ctx.stroke();
-          }
-          prev = pr;
-        }
+      // Project points into 8 depth/alpha buckets (back-to-front order automatically!)
+      bucketLen.fill(0);
+      const cosY = Math.cos(rotY);
+      const sinY = Math.sin(rotY);
+      const cosX = Math.cos(rotX);
+      const sinX = Math.sin(rotX);
+      const t2 = t * 2.0;
+      const t14 = t * 1.4;
+      const t16 = t * 1.6;
 
-        if (glintPt) {
-          const front = Math.max(0, Math.min(1, (1.3 - glintPt.z) / 2.6));
-          ctx.fillStyle = `rgba(${inkRGB}, ${(0.18 + front * 0.42).toFixed(3)})`;
-          ctx.beginPath();
-          ctx.arc(glintPt.sx, glintPt.sy, 1.1 + front * 0.9, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      };
-
-      drawRing(ringB, 1.16, -0.52, t * 0.24, isLight ? 0.06 : 0.075, false);
-      drawRing(ringC, 1.07, 0.72, -t * 0.18, isLight ? 0.045 : 0.055, false);
-
-      // Project & depth-sort fine ferrofluid sphere points
-      const projected = new Array(N);
       for (let i = 0; i < N; i++) {
-        const p = pts[i];
-        // Subtle harmonic ferrofluid breathing
         const ripple =
           1 +
-          0.085 * Math.sin(p.phi * 4 + t * 2.0) * Math.cos(p.theta * 3 - t * 1.4) +
-          0.045 * Math.cos(p.phi * 6 - t * 1.6);
+          0.085 * Math.sin(PTS_PHI4[i] + t2) * Math.cos(PTS_THETA3[i] - t14) +
+          0.045 * Math.cos(PTS_PHI6[i] - t16);
 
-        const [rx, ry, rz] = rotateXY(p.x * ripple, p.y * ripple, p.z * ripple, rotX, rotY);
-        projected[i] = project(rx, ry, rz, cx, cy, baseRadius, fov);
+        const px = PTS_X[i] * ripple;
+        const py = PTS_Y[i] * ripple;
+        const pz = PTS_Z[i] * ripple;
+
+        const x1 = px * cosY - pz * sinY;
+        const z1 = px * sinY + pz * cosY;
+        const y2 = py * cosX - z1 * sinX;
+        const z2 = py * sinX + z1 * cosX;
+
+        const depth = fov / (fov + z2);
+        const frontness = Math.max(0, Math.min(0.9999, (1.12 - z2) / 2.24));
+        const bIdx = (frontness * DOT_BUCKETS) | 0;
+        const pos = bucketLen[bIdx]++;
+        bucketX[bIdx][pos] = cx + x1 * baseRadius * depth;
+        bucketY[bIdx][pos] = cy + y2 * baseRadius * depth;
+        bucketR[bIdx][pos] = 0.42 + frontness * 1.05;
       }
 
-      projected.sort((a, b) => b.z - a.z);
-
-      // Render fine depth-cued pinpoint dots
-      for (let i = 0; i < N; i++) {
-        const pr = projected[i];
-        const frontness = Math.max(0, Math.min(1, (1.12 - pr.z) / 2.24));
-        const dotR = 0.42 + frontness * 1.05;
-        const alpha = (isLight ? 0.032 : 0.035) + frontness * frontness * (isLight ? 0.26 : 0.32);
-
+      // Render each depth bucket in a single batched path (8 fill calls instead of 720!)
+      const baseAlpha = isLight ? 0.032 : 0.035;
+      const peakAlpha = isLight ? 0.26 : 0.32;
+      for (let b = 0; b < DOT_BUCKETS; b++) {
+        const len = bucketLen[b];
+        if (len === 0) continue;
+        const f = (b + 0.5) / DOT_BUCKETS;
+        const alpha = baseAlpha + f * f * peakAlpha;
         ctx.fillStyle = `rgba(${inkRGB}, ${alpha.toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(pr.sx, pr.sy, dotR, 0, Math.PI * 2);
+        const bx = bucketX[b];
+        const by = bucketY[b];
+        const br = bucketR[b];
+        for (let i = 0; i < len; i++) {
+          const x = bx[i];
+          const y = by[i];
+          const r = br[i];
+          ctx.moveTo(x + r, y);
+          ctx.arc(x, y, r, 0, TWO_PI);
+        }
         ctx.fill();
       }
 
@@ -251,21 +304,36 @@ export default function FerroField3D({ theme = 'dark' }) {
       }
     };
 
+    const onVisibility = () => {
+      paused = document.hidden;
+      if (!paused && !reducedMotion && !rafId) {
+        rafId = requestAnimationFrame(draw);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
     rafId = requestAnimationFrame(draw);
 
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
       window.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [theme]);
+  }, []);
 
   return (
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="fixed inset-0 w-screen h-screen pointer-events-none"
-      style={{ zIndex: 1 }}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        width: '100vw',
+        height: '100vh',
+        pointerEvents: 'none',
+        zIndex: 0,
+      }}
     />
   );
 }

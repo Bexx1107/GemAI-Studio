@@ -1,12 +1,13 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
 import { saveImage } from '../lib/api';
 import { Toast } from './Shared';
 import GenerationSubTab from './studio/GenerationSubTab';
-import ContinueSceneSubTab from './studio/ContinueSceneSubTab';
-import RestyleSubTab from './studio/RestyleSubTab';
-import CharacterBuilderSubTab from './studio/CharacterBuilderSubTab';
-import StitcherSubTab from './studio/StitcherSubTab';
-import HistorySubTab from './studio/HistorySubTab';
+
+const ContinueSceneSubTab = lazy(() => import('./studio/ContinueSceneSubTab'));
+const RestyleSubTab = lazy(() => import('./studio/RestyleSubTab'));
+const CharacterBuilderSubTab = lazy(() => import('./studio/CharacterBuilderSubTab'));
+const StitcherSubTab = lazy(() => import('./studio/StitcherSubTab'));
+const HistorySubTab = lazy(() => import('./studio/HistorySubTab'));
 
 export default function ImageStudioTab({
   apiKey,
@@ -87,45 +88,55 @@ export default function ImageStudioTab({
         )}
         {visited.has('continue') && (
           <div className={activeSubTab === 'continue' ? 'flex flex-col flex-1 min-h-0' : 'hidden'}>
-            <ContinueSceneSubTab
-              apiKey={apiKey}
-              onHistoryAdd={addToHistory}
-              injectedSourceImage={continueSceneSource}
-              onConsumeInjected={() => setContinueSceneSource(null)}
-            />
+            <Suspense fallback={null}>
+              <ContinueSceneSubTab
+                apiKey={apiKey}
+                onHistoryAdd={addToHistory}
+                injectedSourceImage={continueSceneSource}
+                onConsumeInjected={() => setContinueSceneSource(null)}
+              />
+            </Suspense>
           </div>
         )}
         {visited.has('restyle') && (
           <div className={activeSubTab === 'restyle' ? 'flex flex-col flex-1 min-h-0' : 'hidden'}>
-            <RestyleSubTab
-              apiKey={apiKey}
-              onHistoryAdd={addToHistory}
-              onSendToContinueScene={handleSendToContinueScene}
-            />
+            <Suspense fallback={null}>
+              <RestyleSubTab
+                apiKey={apiKey}
+                onHistoryAdd={addToHistory}
+                onSendToContinueScene={handleSendToContinueScene}
+              />
+            </Suspense>
           </div>
         )}
         {visited.has('character') && (
           <div className={activeSubTab === 'character' ? 'flex flex-col flex-1 min-h-0' : 'hidden'}>
-            <CharacterBuilderSubTab apiKey={apiKey} onHistoryAdd={addToHistory} />
+            <Suspense fallback={null}>
+              <CharacterBuilderSubTab apiKey={apiKey} onHistoryAdd={addToHistory} />
+            </Suspense>
           </div>
         )}
         {visited.has('stitcher') && (
           <div className={activeSubTab === 'stitcher' ? 'flex flex-col flex-1 min-h-0' : 'hidden'}>
-            <StitcherSubTab
-              apiKey={apiKey}
-              onHistoryAdd={addToHistory}
-              loadProjectId={stitcherProjectId}
-              onProjectLoaded={() => setStitcherProjectId(null)}
-            />
+            <Suspense fallback={null}>
+              <StitcherSubTab
+                apiKey={apiKey}
+                onHistoryAdd={addToHistory}
+                loadProjectId={stitcherProjectId}
+                onProjectLoaded={() => setStitcherProjectId(null)}
+              />
+            </Suspense>
           </div>
         )}
         {visited.has('history') && (
           <div className={activeSubTab === 'history' ? 'flex flex-col flex-1 min-h-0' : 'hidden'}>
-            <HistorySubTab
-              refreshKey={historyRefresh}
-              isActive={activeSubTab === 'history'}
-              onLoadStitcherProject={handleLoadStitcherProject}
-            />
+            <Suspense fallback={null}>
+              <HistorySubTab
+                refreshKey={historyRefresh}
+                isActive={activeSubTab === 'history'}
+                onLoadStitcherProject={handleLoadStitcherProject}
+              />
+            </Suspense>
           </div>
         )}
       </div>

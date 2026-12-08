@@ -20,7 +20,13 @@ export function usePersistedState(key, defaultValue) {
     return defaultValue;
   });
 
+  const isFirstMount = useRef(true);
   useEffect(() => {
+    // Skip redundant write on initial mount (state was just read from localStorage)
+    if (isFirstMount.current) {
+      isFirstMount.current = false;
+      return;
+    }
     const timer = setTimeout(() => {
       try {
         if (state === defaultValue && typeof defaultValue !== 'object') {
@@ -36,14 +42,18 @@ export function usePersistedState(key, defaultValue) {
   return [state, setState];
 }
 
-// ── IndexedDB helpers ───────────────────────────────────────────────
+// ── IndexedDB helpers (singleton connection + memory cache) ─────────
 
 const DB_NAME = 'dmd-form-images';
 const DB_VERSION = 1;
 const STORE_NAME = 'refs';
 
+let dbPromise = null;
+const idbMemCache = new Map();
+
 function openFormDB() {
-  return new Promise((resolve, reject) => {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -51,30 +61,45 @@ function openFormDB() {
         db.createObjectStore(STORE_NAME);
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => { dbPromise = null; };
+      resolve(db);
+    };
+    req.onerror = () => {
+      dbPromise = null;
+      reject(req.error);
+    };
   });
+  return dbPromise;
 }
 
 async function idbGet(key) {
+  if (idbMemCache.has(key)) return idbMemCache.get(key);
   try {
     const db = await openFormDB();
     return new Promise((resolve) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
       const req = tx.objectStore(STORE_NAME).get(key);
-      req.onsuccess = () => resolve(req.result ?? null);
+      req.onsuccess = () => {
+        const val = req.result ?? null;
+        idbMemCache.set(key, val);
+        resolve(val);
+      };
       req.onerror = () => resolve(null);
     });
   } catch { return null; }
 }
 
 async function idbSet(key, value) {
+  const isEmpty = value === null || (Array.isArray(value) && value.length === 0);
+  idbMemCache.set(key, isEmpty ? null : value);
   try {
     const db = await openFormDB();
     return new Promise((resolve) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
-      if (value === null || (Array.isArray(value) && value.length === 0)) {
+      if (isEmpty) {
         store.delete(key);
       } else {
         store.put(value, key);

@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import ImageStudioTab from './components/ImageStudioTab';
-import UsageStatsTab from './components/UsageStatsTab';
+const UsageStatsTab = lazy(() => import('./components/UsageStatsTab'));
 import { ApiKeyInput } from './components/Shared';
 import { FerroSVGFilters, useFerroPools, useFerroCanvas } from './lib/useFerro';
 import FerroField3D from './components/FerroField3D';
@@ -486,9 +486,13 @@ export default function App() {
           />
         </div>
 
-        <div className={activeTab === 'usage' ? 'flex flex-col flex-1 min-h-0' : 'hidden'}>
-          <UsageStatsTab theme={theme} />
-        </div>
+        {activeTab === 'usage' && (
+          <div className="flex flex-col flex-1 min-h-0">
+            <Suspense fallback={null}>
+              <UsageStatsTab theme={theme} />
+            </Suspense>
+          </div>
+        )}
       </main>
 
       {/* ── Hosted Privacy Notice Popup (Public Web Only, Once) ───────── */}

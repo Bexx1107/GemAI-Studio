@@ -130,6 +130,26 @@ export function downloadImage(base64, mimeType, filename = 'image') {
   document.body.removeChild(link);
 }
 
+// Bounded LRU cache for data URLs so multi-MB base64 strings aren't re-concatenated on every render
+const DATA_URL_CACHE = new Map();
+const DATA_URL_CACHE_MAX = 80;
+
 export function imageToDataUrl(base64, mimeType) {
-  return `data:${mimeType};base64,${base64}`;
+  if (!base64) return '';
+  const mime = mimeType || 'image/png';
+  const key = `${mime}:${base64.length}:${base64.slice(0, 24)}:${base64.slice(-24)}`;
+  const hit = DATA_URL_CACHE.get(key);
+  if (hit) {
+    // Refresh LRU position
+    DATA_URL_CACHE.delete(key);
+    DATA_URL_CACHE.set(key, hit);
+    return hit;
+  }
+  const url = `data:${mime};base64,${base64}`;
+  if (DATA_URL_CACHE.size >= DATA_URL_CACHE_MAX) {
+    const oldest = DATA_URL_CACHE.keys().next().value;
+    DATA_URL_CACHE.delete(oldest);
+  }
+  DATA_URL_CACHE.set(key, url);
+  return url;
 }

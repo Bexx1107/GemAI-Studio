@@ -51,27 +51,43 @@ export function useFerroPools(rootRef, deps = []) {
         (n) => n.closest('[data-ff-pool]') === pool
       );
       const blobs = [...layer.querySelectorAll(':scope > .ff-blob')];
-      if (nodes.length !== blobs.length) return;
+      if (nodes.length !== blobs.length || nodes.length === 0) return;
+
+      // Batch ALL layout reads before ANY style writes to prevent layout thrashing
       const pr = pool.getBoundingClientRect();
+      if (pr.width === 0 && pr.height === 0) return; // hidden tab — skip completely!
+      const rects = new Array(nodes.length);
+      const radii = new Array(nodes.length);
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i];
+        rects[i] = node.getBoundingClientRect();
+        if (!node.dataset.ffRadius) {
+          node.dataset.ffRadius = getComputedStyle(node).borderRadius || '999px';
+        }
+        radii[i] = node.dataset.ffRadius;
+      }
+
+      // Now perform all DOM writes in a single pass
       for (let i = 0; i < nodes.length; i++) {
         const node = nodes[i];
         const b = blobs[i];
-        const r = node.getBoundingClientRect();
+        const r = rects[i];
         b.style.left = `${r.left - pr.left}px`;
         b.style.top = `${r.top - pr.top}px`;
         b.style.width = `${r.width}px`;
         b.style.height = `${r.height}px`;
-        b.style.borderRadius = getComputedStyle(node).borderRadius || '999px';
+        b.style.borderRadius = radii[i];
 
+        const cl = node.classList;
         const isSolid =
-          node.classList.contains('is-active') ||
-          node.classList.contains('ff-btn-primary') ||
-          node.classList.contains('ff-solid');
+          cl.contains('is-active') ||
+          cl.contains('ff-btn-primary') ||
+          cl.contains('ff-solid');
         const isDanger =
-          node.classList.contains('is-danger') ||
-          node.classList.contains('ff-btn-danger');
+          cl.contains('is-danger') ||
+          cl.contains('ff-btn-danger');
         const isGhost =
-          (node.classList.contains('ff-menu-item') || node.classList.contains('ff-btn-ghost')) &&
+          (cl.contains('ff-menu-item') || cl.contains('ff-btn-ghost')) &&
           !isDanger;
 
         b.classList.toggle('is-solid', isSolid);
@@ -81,7 +97,7 @@ export function useFerroPools(rootRef, deps = []) {
       }
     };
 
-    const initFresh = () => {
+    const initFresh = (syncExisting = true) => {
       const allPools = [...root.querySelectorAll('[data-ff-pool]')];
       const freshPools = allPools.filter((p) => !p.dataset.ffInit);
       if (freshPools.length > 0) {
@@ -95,54 +111,86 @@ export function useFerroPools(rootRef, deps = []) {
         initFerroPools(proxyRoot);
       }
 
-      // Always re-sync already-initialized pools (handles programmatic state changes & React effect re-runs)
-      for (const pool of allPools) {
-        if (pool.dataset.ffInit) {
-          syncPoolBlobs(pool);
+      if (syncExisting) {
+        for (let i = 0; i < allPools.length; i++) {
+          const pool = allPools[i];
+          if (pool.dataset.ffInit) syncPoolBlobs(pool);
         }
       }
-
-      // Wire cursor-tracked liquid mercury specular sheen on any new .studio-card / .ff-surface
-      const surfaces = [...root.querySelectorAll('.studio-card, .ff-surface, .ff-pool-card')].filter(
-        (el) => !el.dataset.ffSheen
-      );
-      surfaces.forEach((el) => {
-        el.dataset.ffSheen = '1';
-        el.addEventListener('pointermove', (e) => {
-          const r = el.getBoundingClientRect();
-          const px = ((e.clientX - r.left) / r.width) * 100;
-          const py = ((e.clientY - r.top) / r.height) * 100;
-          el.style.setProperty('--sx', `${px.toFixed(1)}%`);
-          el.style.setProperty('--sy', `${py.toFixed(1)}%`);
-        });
-      });
     };
 
-    initFresh();
+    initFresh(true);
 
-    // Watch for newly mounted tabs/modals AND programmatic class/disabled state changes on [data-ff-drop]
+    // Single delegated passive pointermove with rAF coalescing for mercury card sheen
+    let sheenRaf = 0;
+    let lastSheenEvent = null;
+    const onPointerMoveSheen = (e) => {
+      lastSheenEvent = e;
+      if (sheenRaf) return;
+      sheenRaf = requestAnimationFrame(() => {
+        sheenRaf = 0;
+        const ev = lastSheenEvent;
+        lastSheenEvent = null;
+        if (!ev || !(ev.target instanceof Element)) return;
+        const card = ev.target.closest('.studio-card, .ff-surface, .ff-pool-card');
+        if (!card) return;
+        const r = card.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) return;
+        const px = ((ev.clientX - r.left) / r.width) * 100;
+        const py = ((ev.clientY - r.top) / r.height) * 100;
+        card.style.setProperty('--sx', `${px.toFixed(1)}%`);
+        card.style.setProperty('--sy', `${py.toFixed(1)}%`);
+      });
+    };
+    root.addEventListener('pointermove', onPointerMoveSheen, { passive: true });
+
+    const nodeAffectsFerro = (node) => {
+      if (!(node instanceof Element)) return false;
+      if (node.matches('[data-ff-pool], [data-ff-drop]')) return true;
+      if (node.closest('[data-ff-ignore]')) return false;
+      return Boolean(node.querySelector('[data-ff-pool], [data-ff-drop]'));
+    };
+
+    // Watch ONLY for ferro-relevant mounts/unmounts and class/disabled changes on [data-ff-drop]
     let timer = null;
+    let pendingFullSync = false;
     const dirtyPools = new Set();
     const mo = new MutationObserver((mutations) => {
-      let hasChildChange = false;
-      for (const m of mutations) {
+      for (let i = 0; i < mutations.length; i++) {
+        const m = mutations[i];
         if (m.type === 'childList') {
-          hasChildChange = true;
+          if (m.target instanceof Element && m.target.closest('[data-ff-ignore], .ff-liquid-layer')) continue;
+          for (let j = 0; j < m.addedNodes.length; j++) {
+            if (nodeAffectsFerro(m.addedNodes[j])) {
+              pendingFullSync = true;
+              break;
+            }
+          }
+          if (!pendingFullSync) {
+            for (let j = 0; j < m.removedNodes.length; j++) {
+              if (nodeAffectsFerro(m.removedNodes[j])) {
+                pendingFullSync = true;
+                break;
+              }
+            }
+          }
         } else if (m.type === 'attributes' && m.target instanceof Element) {
-          // Ignore mutations on the liquid layer itself to avoid loops
-          if (m.target.closest('.ff-liquid-layer')) continue;
+          if (m.target.closest('.ff-liquid-layer, [data-ff-ignore]')) continue;
           const pool = m.target.closest('[data-ff-pool]');
           if (pool && pool.dataset.ffInit) {
             dirtyPools.add(pool);
           }
         }
       }
-      if (!hasChildChange && dirtyPools.size === 0) return;
+      if (!pendingFullSync && dirtyPools.size === 0) return;
       if (timer) return;
       timer = requestAnimationFrame(() => {
         timer = null;
-        initFresh();
-        if (dirtyPools.size > 0) {
+        if (pendingFullSync) {
+          pendingFullSync = false;
+          dirtyPools.clear();
+          initFresh(true);
+        } else if (dirtyPools.size > 0) {
           dirtyPools.forEach((pool) => syncPoolBlobs(pool));
           dirtyPools.clear();
         }
@@ -157,7 +205,9 @@ export function useFerroPools(rootRef, deps = []) {
 
     return () => {
       mo.disconnect();
+      root.removeEventListener('pointermove', onPointerMoveSheen);
       if (timer) cancelAnimationFrame(timer);
+      if (sheenRaf) cancelAnimationFrame(sheenRaf);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);

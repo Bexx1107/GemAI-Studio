@@ -2,8 +2,16 @@ import { GoogleGenAI, Type } from '@google/genai';
 import { STYLE_GUIDES, ENTITY_INSTRUCTIONS, TEXT_MODEL, MODELS } from './constants.js';
 import { logCall, estimateInputFromPayload, getResolutionFromPayload, getModelPricing } from './usageTracker.js';
 
+const aiClientCache = new Map();
+
 function getAI(apiKey) {
-  return new GoogleGenAI({ apiKey });
+  let client = aiClientCache.get(apiKey);
+  if (!client) {
+    if (aiClientCache.size > 4) aiClientCache.clear();
+    client = new GoogleGenAI({ apiKey });
+    aiClientCache.set(apiKey, client);
+  }
+  return client;
 }
 
 // ─── Helpers (ported from stable build) ─────────────────────────
