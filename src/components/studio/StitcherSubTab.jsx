@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { usePersistedState, usePersistedImage, usePersistedImages } from '../../lib/usePersistedState';
 import { Scissors, Undo2, RotateCcw, Save, Download, Eye, EyeOff, Trash2, ChevronUp, ChevronDown, RefreshCw, ImagePlus, X, FolderOpen, FileDown, Upload, CheckCircle, Loader2, MousePointer2, Move, FlipHorizontal, FlipVertical, ChevronRight, Paintbrush, Eraser, Undo, Redo, Circle, SunMedium, ZoomIn, ZoomOut, Maximize, Lock } from 'lucide-react';
-import { ImageUpload, ErrorBanner, LoadingButton, DebouncedTextarea, StudioModelSelector, StudioResolutionPicker, StudioPrimaryButton, AspectRatioVisualBox } from '../Shared';
+import { ImageUpload, ErrorBanner, LoadingButton, DebouncedTextarea, StudioModelSelector, StudioResolutionPicker, StudioPrimaryButton, AspectRatioVisualBox, StudioThinkingPicker, getThinkingConfig } from '../Shared';
 import { stitcherEdit } from '../../lib/gemini';
 import { resizeImage, downloadImage } from '../../lib/imageUtils';
 import { MODELS, MODEL_DISPLAY } from '../../lib/constants';
@@ -131,6 +131,7 @@ async function compositeLayer(compCtx, layer, maskData) {
 export default function StitcherSubTab({ apiKey, onHistoryAdd, loadProjectId, onProjectLoaded: onProjectLoadedProp }) {
   // ── Persisted state ──
   const [modelKey, setModelKey] = usePersistedState('stitcher_model', 'standard');
+  const [thinkingLevel, setThinkingLevel] = usePersistedState('stitcher_thinking', 'low');
   const [sourceImage, setSourceImage] = usePersistedImage('stitcher_source');
   const [editPrompt, setEditPrompt] = usePersistedState('stitcher_prompt', '');
   const [aspectMode, setAspectMode] = usePersistedState('stitcher_aspect', '1:1');
@@ -1179,7 +1180,7 @@ export default function StitcherSubTab({ apiKey, onHistoryAdd, loadProjectId, on
         cropBase64, cropMimeType: 'image/png', prompt: editPrompt,
         entityRefs,
         aspectRatio: selAspect, resolution,
-        advancedConfig: getAdvancedConfig(advanced.settings),
+        advancedConfig: { ...getAdvancedConfig(advanced.settings), ...getThinkingConfig(modelKey, thinkingLevel) },
       });
 
       const newLayer = {
@@ -1233,7 +1234,7 @@ export default function StitcherSubTab({ apiKey, onHistoryAdd, loadProjectId, on
         cropMimeType: 'image/png', prompt: layer.prompt,
         entityRefs,
         aspectRatio: selAspect, resolution,
-        advancedConfig: getAdvancedConfig(advanced.settings),
+        advancedConfig: { ...getAdvancedConfig(advanced.settings), ...getThinkingConfig(modelKey, thinkingLevel) },
       });
 
       setLayers(prev => prev.map(l => l.id === layerId ? { ...l, resultBase64: r.image.base64, resultMimeType: r.image.mimeType } : l));
@@ -1495,6 +1496,12 @@ export default function StitcherSubTab({ apiKey, onHistoryAdd, loadProjectId, on
             <span className="section-header">Model &amp; Engine</span>
             <StudioModelSelector value={modelKey} onChange={setModelKey} />
           </div>
+
+          <StudioThinkingPicker
+            modelKey={modelKey}
+            value={thinkingLevel}
+            onChange={setThinkingLevel}
+          />
 
           <div>
             <span className="section-header">Resolution</span>

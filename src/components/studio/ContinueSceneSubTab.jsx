@@ -3,7 +3,8 @@ import { usePersistedState, usePersistedImages, usePersistedImage } from '../../
 import { FastForward, ChevronDown, ChevronRight, X, ArrowRight, Maximize2, Check, Layers, Pencil, Trash2 } from 'lucide-react';
 import { 
   ImageUpload, ImageResult, ErrorBanner, LoadingButton, ImageLightbox, DebouncedTextarea,
-  StudioAspectRatioPicker, StudioModelSelector, StudioResolutionPicker, StudioPrimaryButton, StudioStyleGuidePicker
+  StudioAspectRatioPicker, StudioModelSelector, StudioResolutionPicker, StudioPrimaryButton, StudioStyleGuidePicker,
+  StudioThinkingPicker, getThinkingConfig
 } from '../Shared';
 import PayloadViewer from '../PayloadViewer';
 import FerroLoader from '../FerroLoader';
@@ -21,6 +22,7 @@ const RESOLUTIONS = [
 
 export default function ContinueSceneSubTab({ apiKey, onHistoryAdd, injectedSourceImage, onConsumeInjected }) {
   const [modelKey, setModelKey] = usePersistedState('cont_model', 'standard');
+  const [thinkingLevel, setThinkingLevel] = usePersistedState('cont_thinking', 'low');
   const [sourceImage, setSourceImage] = usePersistedImage('cont_source');
   const [direction, setDirection] = usePersistedState('cont_direction', '');
   const [aspectRatio, setAspectRatio] = usePersistedState('cont_aspect', '16:9');
@@ -95,13 +97,13 @@ export default function ContinueSceneSubTab({ apiKey, onHistoryAdd, injectedSour
         referenceImages: referenceImages.filter(r => r.selected !== false),
         styleGuideJSON,
         additionalInstructions: sg?.additionalInstructions || '',
-        advancedConfig: getAdvancedConfig(advanced.settings),
+        advancedConfig: { ...getAdvancedConfig(advanced.settings), ...getThinkingConfig(modelKey, thinkingLevel) },
       });
       setResult(r);
       onHistoryAdd?.({ subTab: 'continue', model: MODELS[modelKey].label, prompt: direction || 'Continue scene', result: r });
     } catch (e) { setError(e.message); }
     finally { setLoading(false); }
-  }, [apiKey, modelKey, sourceImage, direction, aspectRatio, resolution, styleKey, customStyleGuide, characterRefs, referenceImages, advanced.settings, onHistoryAdd]);
+  }, [apiKey, modelKey, thinkingLevel, sourceImage, direction, aspectRatio, resolution, styleKey, customStyleGuide, characterRefs, referenceImages, advanced.settings, onHistoryAdd]);
 
   const totalRefs = characterRefs.length + referenceImages.length;
   const activeRefs = characterRefs.filter(c => c.selected !== false).length + referenceImages.filter(r => r.selected !== false).length;
@@ -177,6 +179,12 @@ export default function ContinueSceneSubTab({ apiKey, onHistoryAdd, injectedSour
               onChange={setModelKey} 
             />
           </div>
+
+          <StudioThinkingPicker
+            modelKey={modelKey}
+            value={thinkingLevel}
+            onChange={setThinkingLevel}
+          />
 
           {/* Aspect Ratio */}
           <div>

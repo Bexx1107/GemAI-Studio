@@ -268,6 +268,7 @@ export async function generateImage(apiKey, { modelId, prompt, styleGuideKey, cu
           console.warn(`[generateImage] Model ${activeModelId} failed with server error (${errMsg}), falling back to gemini-2.5-flash-image...`);
           requestPayload.model = 'gemini-2.5-flash-image';
           requestPayload.config.imageConfig = getImageConfig('gemini-2.5-flash-image', aspectRatio, resolution);
+          delete requestPayload.config.thinkingConfig;
           const fallbackResp = await withRetry(() => ai.models.generateContent(requestPayload));
           return { ...extractImageFromResponse(fallbackResp), apiPayload: requestPayload };
         }

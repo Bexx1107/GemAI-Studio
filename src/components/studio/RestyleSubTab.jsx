@@ -3,7 +3,8 @@ import { usePersistedState, usePersistedImages, usePersistedImage } from '../../
 import { Palette, FastForward, X, ImagePlus, ChevronDown, ChevronRight, Layers } from 'lucide-react';
 import { 
   ImageUpload, ImageResult, ErrorBanner, LoadingButton, DebouncedTextarea, DebouncedInput,
-  StudioAspectRatioPicker, StudioModelSelector, StudioResolutionPicker, StudioPrimaryButton, StudioStyleGuidePicker
+  StudioAspectRatioPicker, StudioModelSelector, StudioResolutionPicker, StudioPrimaryButton, StudioStyleGuidePicker,
+  StudioThinkingPicker, getThinkingConfig
 } from '../Shared';
 import PayloadViewer from '../PayloadViewer';
 import FerroLoader from '../FerroLoader';
@@ -15,6 +16,7 @@ import AdvancedSettings, { useAdvancedSettings, getAdvancedConfig } from './Adva
 
 export default function RestyleSubTab({ apiKey, onHistoryAdd, onSendToContinueScene }) {
   const [modelKey, setModelKey] = usePersistedState('restyle_model', 'standard');
+  const [thinkingLevel, setThinkingLevel] = usePersistedState('restyle_thinking', 'low');
   const [sourceImage, setSourceImage] = usePersistedImage('restyle_source');
   const [referenceImages, setReferenceImages] = usePersistedImages('restyle_refs');
   const [targetStyle, setTargetStyle] = usePersistedState('restyle_target', '');
@@ -72,13 +74,13 @@ export default function RestyleSubTab({ apiKey, onHistoryAdd, onSendToContinueSc
         styleGuideJSON,
         additionalInstructions,
         referenceImages,
-        advancedConfig: getAdvancedConfig(advanced.settings),
+        advancedConfig: { ...getAdvancedConfig(advanced.settings), ...getThinkingConfig(modelKey, thinkingLevel) },
       });
       setResult(r);
       onHistoryAdd?.({ subTab: 'restyle', model: MODELS[modelKey].label, prompt: `Restyle → ${effectiveTargetStyle}`, result: r });
     } catch (e) { setError(e.message); }
     finally { setLoading(false); }
-  }, [apiKey, modelKey, sourceImage, effectiveTargetStyle, styleGuideKey, freedomKey, customStyleGuide, customPrompt, aspectRatio, resolution, referenceImages, advanced.settings, onHistoryAdd, canGenerate]);
+  }, [apiKey, modelKey, thinkingLevel, sourceImage, effectiveTargetStyle, styleGuideKey, freedomKey, customStyleGuide, customPrompt, aspectRatio, resolution, referenceImages, advanced.settings, onHistoryAdd, canGenerate]);
 
   return (
     <div className="studio-split">
@@ -155,6 +157,12 @@ export default function RestyleSubTab({ apiKey, onHistoryAdd, onSendToContinueSc
               onChange={setModelKey} 
             />
           </div>
+
+          <StudioThinkingPicker
+            modelKey={modelKey}
+            value={thinkingLevel}
+            onChange={setThinkingLevel}
+          />
 
           {/* Freedom Level */}
           <div>

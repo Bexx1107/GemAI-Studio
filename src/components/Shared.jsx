@@ -810,6 +810,64 @@ export function StudioStyleGuidePicker({ value, onChange, className = '' }) {
   );
 }
 
+// ─── Thinking Level Helper & Picker (Nano Banana 2.1 only) ──────
+const THINKING_LEVELS = [
+  { key: 'low', label: 'Low', hint: 'Quick & efficient' },
+  { key: 'medium', label: 'Medium', hint: 'Balanced reasoning' },
+  { key: 'high', label: 'High', hint: 'Deep spatial reasoning' },
+];
+
+export function getThinkingConfig(modelKey, thinkingLevel = 'low') {
+  if (modelKey !== 'banana21' || !thinkingLevel) return {};
+  return {
+    thinkingConfig: {
+      thinkingLevel: String(thinkingLevel).toUpperCase(),
+    },
+  };
+}
+
+export function StudioThinkingPicker({ modelKey, value = 'low', onChange, className = '' }) {
+  if (modelKey !== 'banana21') return null;
+  const activeOpt = THINKING_LEVELS.find((o) => o.key === value) || THINKING_LEVELS[0];
+
+  return (
+    <div className={`animate-fade-in ${className}`}>
+      <div className="flex items-center justify-between mb-1.5">
+        <span
+          className="text-[10.5px] uppercase font-semibold tracking-wider"
+          style={{ color: 'var(--fg-faint)', fontFamily: 'var(--font-mono)' }}
+        >
+          Thinking Level
+        </span>
+        <span className="text-[10px]" style={{ color: 'var(--fg-faint)' }}>
+          {activeOpt.hint}
+        </span>
+      </div>
+      <div
+        data-ff-pool="tight"
+        className="gem-seg-pool"
+        style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}
+      >
+        {THINKING_LEVELS.map((opt) => {
+          const isActive = value === opt.key;
+          return (
+            <button
+              key={opt.key}
+              type="button"
+              data-ff-drop
+              onClick={() => onChange(opt.key)}
+              className={`gem-seg-btn ${isActive ? 'is-active' : 'ff-btn-ghost'}`}
+              style={{ fontSize: 11 }}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 // ─── Unified Studio Primary Action Button (Ferrofluid Mercury CTA) ──
 export function StudioPrimaryButton({
   onClick,

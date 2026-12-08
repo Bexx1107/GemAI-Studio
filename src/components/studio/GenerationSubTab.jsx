@@ -8,7 +8,8 @@ import {
 } from 'lucide-react';
 import { 
   ImageUpload, LoadingButton, ImageLightbox, ErrorBanner,
-  StudioAspectRatioPicker, StudioModelSelector, StudioResolutionPicker, StudioPrimaryButton
+  StudioAspectRatioPicker, StudioModelSelector, StudioResolutionPicker, StudioPrimaryButton,
+  StudioThinkingPicker, getThinkingConfig
 } from '../Shared';
 import PayloadViewer from '../PayloadViewer';
 import FerroLoader from '../FerroLoader';
@@ -600,6 +601,7 @@ const InspirationStarters = memo(function InspirationStarters({ onSelectPrompt }
 // ─── Memoized Generation Parameters Card Component ──────────────
 const GenerationParametersCard = memo(function GenerationParametersCard({
   modelKey, setModelKey,
+  thinkingLevel, setThinkingLevel,
   aspectRatio, setAspectRatio,
   imageCount, setImageCount,
   resolution, setResolution,
@@ -620,6 +622,13 @@ const GenerationParametersCard = memo(function GenerationParametersCard({
           onChange={setModelKey}
         />
       </div>
+
+      {/* Thinking Level (Nano Banana 2.1 only) */}
+      <StudioThinkingPicker
+        modelKey={modelKey}
+        value={thinkingLevel}
+        onChange={setThinkingLevel}
+      />
 
       {/* Aspect Ratio Selector */}
       <div>
@@ -1128,6 +1137,7 @@ const ChainCanvas = memo(function ChainCanvas({
 export default function GenerationSubTab({ apiKey, onHistoryAdd, onSendToContinueScene }) {
   const [prompt, setPrompt] = usePersistedState('gen_prompt', '');
   const [modelKey, setModelKey] = usePersistedState('gen_model', 'standard');
+  const [thinkingLevel, setThinkingLevel] = usePersistedState('gen_thinking', 'low');
   const [styleKey, setStyleKey] = usePersistedState('gen_style', 'none');
   const [customStyleGuide, setCustomStyleGuide] = usePersistedState('gen_customStyle', '');
   const [aspectRatioRaw, setAspectRatio] = usePersistedState('gen_aspect', '16:9');
@@ -1296,8 +1306,8 @@ export default function GenerationSubTab({ apiKey, onHistoryAdd, onSendToContinu
     constantLocationJSON: locationEnabled ? (locationCache || (locationName.trim() ? { name: locationName.trim(), description: locationName.trim() } : null)) : null, 
     aspectRatio, 
     resolution,
-    advancedConfig: getAdvancedConfig(advanced.settings),
-  }), [modelKey, styleKey, customStyleGuide, allEntityRefs, selectedGeneralRefs, locationEnabled, locationCache, locationName, aspectRatio, resolution, advanced.settings]);
+    advancedConfig: { ...getAdvancedConfig(advanced.settings), ...getThinkingConfig(modelKey, thinkingLevel) },
+  }), [modelKey, thinkingLevel, styleKey, customStyleGuide, allEntityRefs, selectedGeneralRefs, locationEnabled, locationCache, locationName, aspectRatio, resolution, advanced.settings]);
 
   // Non-blocking generation: inserts placeholders, resolves them async, button stays enabled
   const handleGenerate = useCallback(async () => {
@@ -1419,6 +1429,8 @@ export default function GenerationSubTab({ apiKey, onHistoryAdd, onSendToContinu
                 <GenerationParametersCard
                   modelKey={modelKey}
                   setModelKey={setModelKey}
+                  thinkingLevel={thinkingLevel}
+                  setThinkingLevel={setThinkingLevel}
                   aspectRatio={aspectRatio}
                   setAspectRatio={setAspectRatio}
                   imageCount={imageCount}

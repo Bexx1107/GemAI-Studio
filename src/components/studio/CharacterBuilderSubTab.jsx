@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import { usePersistedState, usePersistedImages, usePersistedImage } from '../../lib/usePersistedState';
 import { User, ChevronDown, ChevronRight, X, Maximize2, Layers } from 'lucide-react';
-import { ImageUpload, ImageResult, ErrorBanner, LoadingButton, ImageLightbox, StudioModelSelector, StudioPrimaryButton, DebouncedTextarea } from '../Shared';
+import { ImageUpload, ImageResult, ErrorBanner, LoadingButton, ImageLightbox, StudioModelSelector, StudioPrimaryButton, DebouncedTextarea, StudioThinkingPicker, getThinkingConfig } from '../Shared';
 import PayloadViewer from '../PayloadViewer';
 import FerroLoader from '../FerroLoader';
 import DraggableCardList from '../DraggableCardList';
@@ -11,6 +11,7 @@ import AdvancedSettings, { useAdvancedSettings, getAdvancedConfig } from './Adva
 
 export default function CharacterBuilderSubTab({ apiKey, onHistoryAdd }) {
   const [modelKey, setModelKey] = usePersistedState('cb_model', 'standard');
+  const [thinkingLevel, setThinkingLevel] = usePersistedState('cb_thinking', 'low');
   const [sourceImage, setSourceImage] = usePersistedImage('cb_source');
   const [styleRefs, setStyleRefs] = usePersistedImages('cb_styleRefs');
   const [customPrompt, setCustomPrompt] = usePersistedState('cb_customPrompt', '');
@@ -30,13 +31,13 @@ export default function CharacterBuilderSubTab({ apiKey, onHistoryAdd }) {
     try {
       const r = await generateCharacterSheet(apiKey, MODELS[modelKey].id, {
         sourceImage, styleRefs, customPrompt,
-        advancedConfig: getAdvancedConfig(advanced.settings),
+        advancedConfig: { ...getAdvancedConfig(advanced.settings), ...getThinkingConfig(modelKey, thinkingLevel) },
       });
       setResult(r);
       onHistoryAdd?.({ subTab: 'character', model: MODELS[modelKey].label, prompt: 'Character Sheet', result: r });
     } catch (e) { setError(e.message); }
     finally { setLoading(false); }
-  }, [apiKey, modelKey, sourceImage, styleRefs, customPrompt, advanced.settings, onHistoryAdd]);
+  }, [apiKey, modelKey, thinkingLevel, sourceImage, styleRefs, customPrompt, advanced.settings, onHistoryAdd]);
 
   return (
     <div className="studio-split">
@@ -90,6 +91,7 @@ export default function CharacterBuilderSubTab({ apiKey, onHistoryAdd }) {
                 <div className="studio-card p-5 space-y-3">
                   <span className="section-header !mb-0">Model &amp; Engine</span>
                   <StudioModelSelector value={modelKey} onChange={setModelKey} />
+                  <StudioThinkingPicker modelKey={modelKey} value={thinkingLevel} onChange={setThinkingLevel} />
                 </div>
               ),
             },
