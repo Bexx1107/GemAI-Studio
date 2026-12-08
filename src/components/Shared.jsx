@@ -822,25 +822,34 @@ export function StudioStyleGuidePicker({ value, onChange, className = '' }) {
   );
 }
 
-// ─── Thinking Level Helper & Picker (Nano Banana 2.1 only) ──────
+// ─── Thinking Level Helper & Picker (Nano Banana 2.1 & 3) ──────
 const THINKING_LEVELS = [
-  { key: 'low', label: 'Low', hint: 'Quick & efficient' },
+  { key: 'minimal', label: 'Minimal', hint: 'Quick & efficient' },
   { key: 'medium', label: 'Medium', hint: 'Balanced reasoning' },
   { key: 'high', label: 'High', hint: 'Deep spatial reasoning' },
 ];
 
-export function getThinkingConfig(modelKey, thinkingLevel = 'low') {
+export function normalizeThinkingLevel(level = 'minimal') {
+  const raw = String(level || 'minimal').toLowerCase();
+  if (raw === 'low' || raw === 'minimal') return 'minimal';
+  if (raw === 'medium') return 'medium';
+  if (raw === 'high') return 'high';
+  return 'minimal';
+}
+
+export function getThinkingConfig(modelKey, thinkingLevel = 'minimal') {
   if ((modelKey !== 'banana21' && modelKey !== 'banana3') || !thinkingLevel) return {};
   return {
     thinkingConfig: {
-      thinkingLevel: String(thinkingLevel).toUpperCase(),
+      thinkingLevel: normalizeThinkingLevel(thinkingLevel).toUpperCase(),
     },
   };
 }
 
-export function StudioThinkingPicker({ modelKey, value = 'low', onChange, className = '' }) {
+export function StudioThinkingPicker({ modelKey, value = 'minimal', onChange, className = '' }) {
   if (modelKey !== 'banana21' && modelKey !== 'banana3') return null;
-  const activeOpt = THINKING_LEVELS.find((o) => o.key === value) || THINKING_LEVELS[0];
+  const normalized = normalizeThinkingLevel(value);
+  const activeOpt = THINKING_LEVELS.find((o) => o.key === normalized) || THINKING_LEVELS[0];
 
   return (
     <div className={`animate-fade-in ${className}`}>
@@ -861,7 +870,7 @@ export function StudioThinkingPicker({ modelKey, value = 'low', onChange, classN
         style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}
       >
         {THINKING_LEVELS.map((opt) => {
-          const isActive = value === opt.key;
+          const isActive = normalized === opt.key;
           return (
             <button
               key={opt.key}
