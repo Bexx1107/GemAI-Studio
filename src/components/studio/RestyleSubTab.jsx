@@ -205,6 +205,7 @@ export default function RestyleSubTab({ apiKey, onHistoryAdd, onSendToContinueSc
             <StudioResolutionPicker 
               value={resolution} 
               onChange={setResolution} 
+              allow8K={modelKey === 'banana3'}
               disabled={modelKey === 'standard' || modelKey === 'banana2lite'} 
             />
           </div>

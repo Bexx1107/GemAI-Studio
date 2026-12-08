@@ -241,6 +241,8 @@ func resolveModelID(model string) string {
 	switch strings.ToLower(strings.TrimSpace(model)) {
 	case "", "banana21", "banana2":
 		return "gemini-nano-banana-2.1"
+	case "banana3", "3", "gemini-nano-banana-3":
+		return "gemini-nano-banana-3"
 	case "standard", "fast":
 		return "gemini-2.5-flash-image"
 	case "banana2lite", "lite":

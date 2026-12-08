@@ -697,15 +697,16 @@ export function StudioAspectRatioPicker({
 export function StudioModelSelector({
   value,
   onChange,
-  models = ['standard', 'banana2lite', 'banana21', 'pro'],
+  models = ['standard', 'banana2lite', 'banana21', 'pro', 'banana3'],
   className = '',
 }) {
   const MODEL_META = {
-    standard: { short: 'Fast', full: 'Banana Fast' },
-    banana2lite: { short: 'Lite', full: 'Banana Lite' },
-    banana21: { short: '2.1', full: 'Banana 2.1' },
-    banana2: { short: '2.1', full: 'Banana 2.1' },
-    pro: { short: 'Pro', full: 'Banana Pro' },
+    standard: { short: 'Fast', full: 'Banana Fast (1K)' },
+    banana2lite: { short: 'Lite', full: 'Banana Lite (1K)' },
+    banana21: { short: '2.1', full: 'Nano Banana 2.1 (1K–4K, Thinking)' },
+    banana2: { short: '2.1', full: 'Nano Banana 2.1 (1K–4K, Thinking)' },
+    pro: { short: 'Pro', full: 'Banana Pro (1K–4K)' },
+    banana3: { short: '3', full: 'Nano Banana 3 (1K–8K, Thinking, Layers)' },
   };
 
   const activeKey = value === 'banana2' ? 'banana21' : value;
@@ -713,8 +714,7 @@ export function StudioModelSelector({
   return (
     <div
       data-ff-pool="tight"
-      className={`gem-seg-pool ${className}`}
-      style={{ gridTemplateColumns: `repeat(${models.length}, minmax(0, 1fr))` }}
+      className={`gem-seg-pool !flex items-center gap-1 ${className}`}
     >
       {models.map((k) => {
         const meta = MODEL_META[k] || { short: k, full: k };
@@ -726,10 +726,10 @@ export function StudioModelSelector({
             data-ff-drop
             title={meta.full}
             onClick={() => onChange(k)}
-            className={`gem-seg-btn ${isActive ? 'is-active' : 'ff-btn-ghost'}`}
-            style={{ fontSize: 11.5, padding: '0 8px', gap: 5 }}
+            className={`gem-seg-btn flex-auto ${isActive ? 'is-active' : 'ff-btn-ghost'}`}
+            style={{ fontSize: 11, padding: '0 6px', gap: 4 }}
           >
-            <BananaIcon size={12} />
+            <BananaIcon size={11.5} />
             <span>{meta.short}</span>
           </button>
         );
@@ -748,16 +748,28 @@ export function StudioResolutionPicker({
     { key: '2K', label: '2K' },
     { key: '4K', label: '4K' },
   ],
+  allow8K = false,
   disabled = false,
   className = '',
 }) {
+  const effectiveResolutions = allow8K && !resolutions.some((r) => r.key === '8K')
+    ? [...resolutions, { key: '8K', label: '8K' }]
+    : resolutions;
+
+  useEffect(() => {
+    if (!allow8K && value === '8K') {
+      onChange?.('4K');
+    }
+  }, [allow8K, value, onChange]);
+
   return (
     <div
+      key={allow8K ? 'res-8k' : 'res-std'}
       data-ff-pool="tight"
       className={`gem-seg-pool ${disabled ? 'opacity-45 pointer-events-none' : ''} ${className}`}
-      style={{ gridTemplateColumns: `repeat(${resolutions.length}, minmax(0, 1fr))` }}
+      style={{ gridTemplateColumns: `repeat(${effectiveResolutions.length}, minmax(0, 1fr))` }}
     >
-      {resolutions.map((r) => {
+      {effectiveResolutions.map((r) => {
         const isActive = value === r.key;
         return (
           <button
@@ -768,7 +780,7 @@ export function StudioResolutionPicker({
             aria-disabled={disabled}
             onClick={() => !disabled && onChange(r.key)}
             className={`gem-seg-btn ${isActive ? 'is-active' : 'ff-btn-ghost'}`}
-            style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}
+            style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5, padding: '0 2px' }}
           >
             {r.label}
           </button>
@@ -818,7 +830,7 @@ const THINKING_LEVELS = [
 ];
 
 export function getThinkingConfig(modelKey, thinkingLevel = 'low') {
-  if (modelKey !== 'banana21' || !thinkingLevel) return {};
+  if ((modelKey !== 'banana21' && modelKey !== 'banana3') || !thinkingLevel) return {};
   return {
     thinkingConfig: {
       thinkingLevel: String(thinkingLevel).toUpperCase(),
@@ -827,7 +839,7 @@ export function getThinkingConfig(modelKey, thinkingLevel = 'low') {
 }
 
 export function StudioThinkingPicker({ modelKey, value = 'low', onChange, className = '' }) {
-  if (modelKey !== 'banana21') return null;
+  if (modelKey !== 'banana21' && modelKey !== 'banana3') return null;
   const activeOpt = THINKING_LEVELS.find((o) => o.key === value) || THINKING_LEVELS[0];
 
   return (

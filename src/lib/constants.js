@@ -16,6 +16,7 @@ export const MODELS = {
   banana2lite: { id: 'gemini-3.1-flash-lite-image', label: 'Banana Lite', desc: 'Fastest & cheapest, 1K only' },
   banana21: { id: 'gemini-nano-banana-2.1', label: 'Banana 2.1', desc: 'Nano Banana 2.1, 2K & 4K high fidelity' },
   pro: { id: 'gemini-3-pro-image', label: 'Banana Pro', desc: 'Studio-quality 4K output' },
+  banana3: { id: 'gemini-nano-banana-3', label: 'Banana 3', desc: '1K–8K, thinking, transparent PNG & layers' },
 };
 // Backward compatibility alias: legacy 'banana2' resolves to Banana 2.1
 MODELS.banana2 = MODELS.banana21;
@@ -85,6 +86,7 @@ export const MODEL_DISPLAY = {
   banana21: { label: 'Banana 2.1' },
   banana2: { label: 'Banana 2.1' },
   pro: { label: 'Banana Pro' },
+  banana3: { label: 'Banana 3' },
 };
 
 export const ASPECT_RATIOS = [

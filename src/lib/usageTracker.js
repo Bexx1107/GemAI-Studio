@@ -8,6 +8,7 @@ export const PRICING = {
   'gemini-3-pro-image':              { inputPer1M: 2.00,  outputPer1M: 120.00, type: 'image', label: 'Banana Pro',    defaultOutputTokens: 1120 },
   'gemini-3.1-flash-image-preview':  { inputPer1M: 0.50,  outputPer1M: 60.00,  type: 'image', label: 'Banana 2',     defaultOutputTokens: 1120 },
   'gemini-3.1-flash-image':          { inputPer1M: 0.50,  outputPer1M: 60.00,  type: 'image', label: 'Banana 2',     defaultOutputTokens: 1120 },
+  'gemini-nano-banana-3':            { inputPer1M: 0.50,  outputPer1M: 30.00,  type: 'image', label: 'Banana 3',      defaultOutputTokens: 1120 },
   'gemini-nano-banana-2.1':          { inputPer1M: 0.50,  outputPer1M: 60.00,  type: 'image', label: 'Banana 2.1',   defaultOutputTokens: 1120 },
   'gemini-3.1-flash-lite-image':     { inputPer1M: 0.25,  outputPer1M: 34.00,  type: 'image', label: 'Banana Lite',   defaultOutputTokens: 1120 },
   // Text models — Gemini 3.x
@@ -46,6 +47,7 @@ PRICING['pro'] = PRICING['gemini-3-pro-image'];
 PRICING['banana2'] = PRICING['gemini-nano-banana-2.1'];
 PRICING['banana21'] = PRICING['gemini-nano-banana-2.1'];
 PRICING['banana2lite'] = PRICING['gemini-3.1-flash-lite-image'];
+PRICING['banana3'] = PRICING['gemini-nano-banana-3'];
 
 // Resolution → approximate output tokens for image models
 export const RESOLUTION_TOKENS = {
@@ -54,6 +56,7 @@ export const RESOLUTION_TOKENS = {
   '1K':   1120,
   '2K':   1680,
   '4K':   2520,
+  '8K':   11340,
 };
 
 // Feature labels for display
@@ -430,10 +433,15 @@ export function estimateLiveCost(modelId, promptText = '', refImageCount = 0, re
   const imageRefTokens = refImageCount * 258; // Google's standard per-image token count
   const inputTokens = promptTokens + systemOverhead + imageRefTokens;
 
-  // Output: resolution-based for image models
-  const outputTokens = pricing.type === 'image'
-    ? (RESOLUTION_TOKENS[resolution] || RESOLUTION_TOKENS['auto'])
-    : 0;
+  // Output: resolution-based for image models (Nano Banana 3 uses 3,767 tokens for 4K = $0.1130)
+  let outputTokens = 0;
+  if (pricing.type === 'image') {
+    if ((modelId === 'gemini-nano-banana-3' || modelId === 'banana3') && resolution === '4K') {
+      outputTokens = 3767;
+    } else {
+      outputTokens = RESOLUTION_TOKENS[resolution] || RESOLUTION_TOKENS['auto'];
+    }
+  }
 
   const costPerImage = calculateCost(modelId, inputTokens, outputTokens);
   const totalCost = costPerImage * imageCount;

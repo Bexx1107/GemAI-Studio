@@ -1508,6 +1508,7 @@ export default function StitcherSubTab({ apiKey, onHistoryAdd, loadProjectId, on
             <StudioResolutionPicker
               value={resolution}
               onChange={setResolution}
+              allow8K={modelKey === 'banana3'}
               disabled={modelKey === 'standard' || modelKey === 'banana2lite'}
             />
           </div>

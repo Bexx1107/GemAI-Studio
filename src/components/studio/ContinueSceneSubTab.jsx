@@ -201,6 +201,7 @@ export default function ContinueSceneSubTab({ apiKey, onHistoryAdd, injectedSour
             <StudioResolutionPicker 
               value={resolution} 
               onChange={setResolution} 
+              allow8K={modelKey === 'banana3'}
               disabled={modelKey === 'standard' || modelKey === 'banana2lite'} 
             />
           </div>

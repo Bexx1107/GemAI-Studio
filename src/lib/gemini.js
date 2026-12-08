@@ -19,7 +19,10 @@ function getImageConfig(modelId, aspectRatio, resolution) {
   const config = {
     aspectRatio: (!aspectRatio || aspectRatio === 'auto') ? '16:9' : aspectRatio,
   };
-  const targetRes = (resolution && resolution !== 'auto') ? String(resolution).toUpperCase() : '2K';
+  let targetRes = (resolution && resolution !== 'auto') ? String(resolution).toUpperCase() : '2K';
+  if (targetRes === '8K' && modelId !== 'gemini-nano-banana-3' && modelId !== 'banana3') {
+    targetRes = '4K';
+  }
   config.imageSize = targetRes;
   return config;
 }
@@ -36,6 +39,7 @@ export function resolveModelId(modelId) {
 
 export function resolveImageModelId(modelId) {
   if (!modelId || modelId === 'standard') return 'gemini-2.5-flash-image';
+  if (modelId === 'banana3' || modelId === '3' || modelId === 'gemini-nano-banana-3') return 'gemini-nano-banana-3';
   if (modelId === 'banana2' || modelId === 'banana21' || modelId === 'gemini-nano-banana-2.1' || modelId === 'gemini-3.1-flash-image') return 'gemini-nano-banana-2.1';
   if (modelId === 'banana2lite' || modelId === 'gemini-3.1-flash-lite-image') return 'gemini-3.1-flash-lite-image';
   if (modelId === 'pro' || modelId === 'gemini-3-pro-image') return 'gemini-3-pro-image';
