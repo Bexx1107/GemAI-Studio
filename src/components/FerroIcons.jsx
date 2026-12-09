@@ -89,6 +89,24 @@ export function RestyleIcon({ size = 16, className = 'ico' }) {
   );
 }
 
+// Relight: studio key-light emitter + 3D lit sphere
+export function RelightIcon({ size = 16, className = 'ico' }) {
+  return (
+    <svg {...base(size)} className={className} aria-hidden="true">
+      <circle cx="12" cy="13.5" r="5.5" />
+      <path d="M12 3v2.2" />
+      <path d="M6.2 5.4l1.5 1.5" />
+      <path d="M17.8 5.4l-1.5 1.5" />
+      <path
+        d="M12 8a5.5 5.5 0 0 1 5.5 5.5A5.5 5.5 0 0 1 12 19V8Z"
+        fill="currentColor"
+        fillOpacity="0.22"
+        stroke="none"
+      />
+    </svg>
+  );
+}
+
 // Character Sheet: turnaround subject frame
 export function CharacterIcon({ size = 16, className = 'ico' }) {
   return (

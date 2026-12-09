@@ -11,6 +11,7 @@ import {
   RestyleIcon,
   CharacterIcon,
   StitcherIcon,
+  RelightIcon,
   HistoryIcon,
   UsageIcon,
   McpIcon,
@@ -39,6 +40,7 @@ const STUDIO_ITEMS = [
   { key: 'restyle', label: 'Restyle', meta: 'STYLE TRANSFER & FREEDOM CONTROL', icon: RestyleIcon },
   { key: 'character', label: 'Character Sheet', meta: 'MULTI-VIEW IDENTITY TURNAROUND', icon: CharacterIcon },
   { key: 'stitcher', label: 'Stitcher', meta: 'LAYERED REGIONAL INPAINTING', icon: StitcherIcon },
+  { key: 'relight', label: 'Relight 3D', meta: 'PBR AOV EXTRACTION & LIVE RELIGHT', icon: RelightIcon },
 ];
 
 const WORKSPACE_ITEMS = [
@@ -46,7 +48,7 @@ const WORKSPACE_ITEMS = [
   { key: 'usage', label: 'Usage & Costs', meta: 'TOKEN & SPEND TELEMETRY', icon: UsageIcon, topTab: 'usage' },
 ];
 
-const VALID_SUBTABS = new Set(['generation', 'continue', 'restyle', 'character', 'stitcher', 'history']);
+const VALID_SUBTABS = new Set(['generation', 'continue', 'restyle', 'character', 'stitcher', 'relight', 'history']);
 
 function getInitialRoute() {
   try {

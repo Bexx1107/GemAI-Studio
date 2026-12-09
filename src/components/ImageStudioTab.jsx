@@ -7,6 +7,7 @@ const ContinueSceneSubTab = lazy(() => import('./studio/ContinueSceneSubTab'));
 const RestyleSubTab = lazy(() => import('./studio/RestyleSubTab'));
 const CharacterBuilderSubTab = lazy(() => import('./studio/CharacterBuilderSubTab'));
 const StitcherSubTab = lazy(() => import('./studio/StitcherSubTab'));
+const RelightSubTab = lazy(() => import('./studio/RelightSubTab'));
 const HistorySubTab = lazy(() => import('./studio/HistorySubTab'));
 
 const IS_LOCAL_HOST =
@@ -129,6 +130,13 @@ export default function ImageStudioTab({
                 loadProjectId={stitcherProjectId}
                 onProjectLoaded={() => setStitcherProjectId(null)}
               />
+            </Suspense>
+          </div>
+        )}
+        {visited.has('relight') && (
+          <div className={activeSubTab === 'relight' ? 'flex flex-col flex-1 min-h-0' : 'hidden'}>
+            <Suspense fallback={null}>
+              <RelightSubTab apiKey={apiKey} onHistoryAdd={addToHistory} />
             </Suspense>
           </div>
         )}
