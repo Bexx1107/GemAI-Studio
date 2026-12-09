@@ -219,9 +219,18 @@ function extractInteractionsOutputs(data) {
     collectContent(data.outputs);
   }
   if (Array.isArray(data?.steps)) {
-    for (const step of data.steps) {
-      if (step?.type && step.type !== 'model_output' && step.type !== 'output') continue;
-      collectContent(step?.content);
+    for (let i = 0; i < data.steps.length; i++) {
+      const step = data.steps[i];
+      if (!step) continue;
+      if (step.output_image?.data) {
+        pushMedia(
+          step.output_image.data,
+          step.output_image.mime_type || 'image/png',
+          step.label || (i === 0 ? 'Layer 0 · Background' : `Layer ${i}`)
+        );
+      }
+      if (step.type && step.type !== 'model_output' && step.type !== 'output') continue;
+      collectContent(step.content);
     }
   }
 
@@ -424,9 +433,11 @@ export async function generateImage(apiKey, { modelId, prompt, styleGuideKey, cu
         type: 'image',
         aspect_ratio: imgCfg.aspectRatio,
         image_size: imgCfg.imageSize,
-        ...(outputMode === 'transparent' || outputMode === 'layers'
+        ...(outputMode === 'transparent'
           ? { background: 'transparent', mime_type: 'image/png' }
-          : {}),
+          : outputMode === 'layers'
+            ? { mime_type: 'image/png' }
+            : {}),
       },
       ...(outputMode === 'svg' || outputMode === 'layers' ? { response_modalities: ['text', 'image'] } : {}),
     };

@@ -333,8 +333,10 @@ func (a *App) callGeminiInteractions(apiKey string, opts geminiGenOpts) (*gemini
 	if opts.Resolution != "" && opts.Resolution != "auto" {
 		respFmt["image_size"] = strings.ToUpper(opts.Resolution)
 	}
-	if opts.OutputMode == "transparent" || opts.OutputMode == "layers" {
+	if opts.OutputMode == "transparent" {
 		respFmt["background"] = "transparent"
+		respFmt["mime_type"] = "image/png"
+	} else if opts.OutputMode == "layers" {
 		respFmt["mime_type"] = "image/png"
 	}
 
@@ -376,7 +378,11 @@ func (a *App) callGeminiInteractions(apiKey string, opts geminiGenOpts) (*gemini
 			MimeType string `json:"mime_type"`
 		} `json:"output_image"`
 		Steps []struct {
-			Type    string `json:"type"`
+			Type        string `json:"type"`
+			OutputImage *struct {
+				Data     string `json:"data"`
+				MimeType string `json:"mime_type"`
+			} `json:"output_image"`
 			Content []struct {
 				Type     string `json:"type"`
 				Text     string `json:"text"`
