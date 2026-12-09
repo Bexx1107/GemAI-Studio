@@ -670,7 +670,7 @@ export default function RelightSubTab({ apiKey, onHistoryAdd }) {
   const hasMaps = Boolean(maps?.albedo?.base64);
 
   return (
-    <div className="studio-layout flex-1 min-h-0">
+    <div className="studio-split">
       {/* ── Left Controls Rail ───────────────────────────────────────── */}
       <div className="studio-controls space-y-4">
         <ErrorBanner error={error} onDismiss={() => setError('')} />
