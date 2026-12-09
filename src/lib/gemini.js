@@ -412,10 +412,13 @@ export async function generateImage(apiKey, { modelId, prompt, styleGuideKey, cu
     });
 
     if (outputMode === 'layers') {
-      interactionInput.push({
-        type: 'text',
-        text: 'Decompose this scene into separate full-canvas coordinate-aligned RGBA layers: Layer 0 must be the clean inpainted background with foreground elements removed, and Layers 1..N must be individual foreground/subject/text layers on transparent PNG backgrounds.',
-      });
+      const hasCustomLayerSpec = /\b(layer\s*\d|aov|render pass|albedo|normal map|z-depth|roughness|emissive|ambient occlusion|decompose)\b/i.test(prompt || '');
+      if (!hasCustomLayerSpec) {
+        interactionInput.push({
+          type: 'text',
+          text: 'Decompose this scene into separate full-canvas coordinate-aligned RGBA layers: Layer 0 must be the clean inpainted background with foreground elements removed, and Layers 1..N must be individual foreground/subject/text layers on transparent PNG backgrounds.',
+        });
+      }
     }
 
     const thinkingLvl = advancedConfig?.thinkingConfig?.thinkingLevel

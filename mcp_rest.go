@@ -311,7 +311,10 @@ func (a *App) callGeminiInteractions(apiKey string, opts geminiGenOpts) (*gemini
 	if opts.Prompt != "" {
 		text := opts.Prompt
 		if opts.OutputMode == "layers" {
-			text += "\nDecompose into separate full-canvas RGBA layers (Layer 0 clean background, Layers 1..N transparent cutouts)."
+			lower := strings.ToLower(text)
+			if !strings.Contains(lower, "layer") && !strings.Contains(lower, "aov") && !strings.Contains(lower, "normal map") && !strings.Contains(lower, "albedo") {
+				text += "\nDecompose into separate full-canvas RGBA layers (Layer 0 clean background, Layers 1..N transparent cutouts)."
+			}
 		}
 		input = append(input, map[string]any{"type": "text", "text": text})
 	}
