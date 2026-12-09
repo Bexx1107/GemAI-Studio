@@ -670,7 +670,7 @@ export default function RelightSubTab({ apiKey, onHistoryAdd }) {
   const hasMaps = Boolean(maps?.albedo?.base64);
 
   return (
-    <div className="studio-layout">
+    <div className="studio-layout flex-1 min-h-0">
       {/* ── Left Controls Rail ───────────────────────────────────────── */}
       <div className="studio-controls space-y-4">
         <ErrorBanner error={error} onDismiss={() => setError('')} />
@@ -719,7 +719,7 @@ export default function RelightSubTab({ apiKey, onHistoryAdd }) {
             <StudioResolutionPicker
               value={resolution}
               onChange={setResolution}
-              modelKey="banana3"
+              allow8K
             />
           </div>
 
@@ -830,9 +830,9 @@ export default function RelightSubTab({ apiKey, onHistoryAdd }) {
       </div>
 
       {/* ── Right Live Relighting Viewport ───────────────────────────── */}
-      <div className={`studio-preview flex flex-col min-h-0 ${hasMaps || extracting ? 'justify-start' : 'justify-center'}`}>
+      <div className="studio-preview flex-1 flex flex-col min-h-0">
         {extracting ? (
-          <div className="w-full max-w-2xl mx-auto">
+          <div className="w-full max-w-2xl mx-auto my-auto">
             <FerroLoader
               aspectClass="aspect-video"
               label="Extracting 6 PBR Maps (NB3)"
@@ -949,18 +949,12 @@ export default function RelightSubTab({ apiKey, onHistoryAdd }) {
             </div>
           </div>
         ) : (
-          <div className="max-w-md mx-auto text-center space-y-3 p-6">
-            <div
-              className="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center"
-              style={{ background: 'var(--surface)', border: '1px solid var(--edge-strong)', color: 'var(--fg)' }}
-            >
-              <Sun size={22} />
-            </div>
-            <h3 className="text-[15px] font-semibold" style={{ color: 'var(--fg)' }}>
-              Real-Time 3D PBR Relighting
+          <div className="empty-state flex-1 select-none">
+            <h3 className="text-xl font-bold mb-2 tracking-tight" style={{ fontFamily: 'var(--font-display)', color: 'var(--fg)' }}>
+              Relight 3D
             </h3>
-            <p className="text-[12.5px] leading-relaxed" style={{ color: 'var(--fg-muted)' }}>
-              Drop any photo on the left to extract 6 pixel-aligned PBR maps (Albedo, Depth, Normal, Roughness, AO, SSS) with Nano Banana 3 — or click <strong>Import ZIP</strong> to load maps you already generated — then drag live 3D lights right on the canvas.
+            <p className="text-[13px] max-w-xs leading-relaxed" style={{ color: 'var(--fg-muted)' }}>
+              Upload an image on the left to extract 6 PBR maps, or import a ZIP, then drag live 3D lights directly on the canvas.
             </p>
           </div>
         )}
