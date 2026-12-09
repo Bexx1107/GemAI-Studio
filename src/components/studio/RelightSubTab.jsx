@@ -33,31 +33,31 @@ const LIGHT_PRESETS = [
     name: 'Studio Key',
     keyLight: { x: 0.28, y: 0.26, z: 0.55, color: '#fff4e6', intensity: 2.2, radius: 1.4 },
     fillLight: { enabled: true, x: 0.82, y: 0.68, z: 0.45, color: '#8ab8ff', intensity: 0.75, radius: 1.8 },
-    ambient: 0.22, aoStrength: 0.65, shadowStrength: 0.0, sssStrength: 0.35, specBoost: 0.0, exposure: 1.05,
+    ambient: 0.22, aoStrength: 0.65, shadowStrength: 0.0, sssStrength: 0.35, specBoost: 0.0, exposure: 1.05, depthFalloff: 0.78,
   },
   {
     name: 'Golden Hour',
     keyLight: { x: 0.14, y: 0.34, z: 0.38, color: '#ff9a3c', intensity: 2.7, radius: 1.5 },
     fillLight: { enabled: true, x: 0.86, y: 0.22, z: 0.65, color: '#4d7cff', intensity: 0.65, radius: 2.0 },
-    ambient: 0.16, aoStrength: 0.75, shadowStrength: 0.0, sssStrength: 0.55, specBoost: 0.15, exposure: 1.05,
+    ambient: 0.16, aoStrength: 0.75, shadowStrength: 0.0, sssStrength: 0.55, specBoost: 0.15, exposure: 1.05, depthFalloff: 0.65,
   },
   {
     name: 'Cyber Neon',
     keyLight: { x: 0.18, y: 0.42, z: 0.42, color: '#00e5ff', intensity: 2.6, radius: 1.35 },
     fillLight: { enabled: true, x: 0.84, y: 0.36, z: 0.42, color: '#ff2a85', intensity: 2.3, radius: 1.35 },
-    ambient: 0.08, aoStrength: 0.8, shadowStrength: 0.0, sssStrength: 0.45, specBoost: 0.35, exposure: 1.08,
+    ambient: 0.08, aoStrength: 0.8, shadowStrength: 0.0, sssStrength: 0.45, specBoost: 0.35, exposure: 1.08, depthFalloff: 0.85,
   },
   {
     name: 'Noir Rim',
     keyLight: { x: 0.86, y: 0.22, z: 0.24, color: '#eef4ff', intensity: 3.1, radius: 1.15 },
     fillLight: { enabled: false, x: 0.2, y: 0.7, z: 0.5, color: '#3b4a6b', intensity: 0.25, radius: 1.6 },
-    ambient: 0.06, aoStrength: 0.85, shadowStrength: 0.0, sssStrength: 0.25, specBoost: 0.2, exposure: 1.05,
+    ambient: 0.06, aoStrength: 0.85, shadowStrength: 0.0, sssStrength: 0.25, specBoost: 0.2, exposure: 1.05, depthFalloff: 0.85,
   },
   {
     name: 'Candlelight',
     keyLight: { x: 0.46, y: 0.78, z: 0.32, color: '#ff7b29', intensity: 2.8, radius: 1.05 },
     fillLight: { enabled: true, x: 0.5, y: 0.15, z: 0.6, color: '#2b3c66', intensity: 0.35, radius: 2.0 },
-    ambient: 0.09, aoStrength: 0.8, shadowStrength: 0.0, sssStrength: 0.65, specBoost: 0.1, exposure: 1.02,
+    ambient: 0.09, aoStrength: 0.8, shadowStrength: 0.0, sssStrength: 0.65, specBoost: 0.1, exposure: 1.02, depthFalloff: 0.85,
   },
 ];
 
@@ -102,6 +102,7 @@ uniform float u_sssStrength;
 uniform float u_specBoost;
 uniform float u_exposure;
 uniform float u_depthScale;
+uniform float u_depthFalloff;
 
 const float PI = 3.14159265359;
 
@@ -189,6 +190,11 @@ void main() {
   vec3 P = vec3(v_uv, depth * u_depthScale);
   vec3 V = normalize(vec3((vec2(0.5) - v_uv) * u_aspect * 0.45, 1.0));
 
+  // Depth-aware foreground light isolation: local lights hit the foreground subject at 100%
+  // while naturally falling off before reaching distant background buildings & sky
+  float fgLightMask = mix(1.0, smoothstep(0.12, 0.55, depth), u_depthFalloff);
+  float bgKeepMask = (1.0 - smoothstep(0.06, 0.42, depth)) * u_depthFalloff;
+
   float keyShadow = computeSoftShadow(v_uv, depth, u_keyPos);
   vec3 Lo = evalLight(P, N, V, albedo, rough, sssMask, u_keyPos, u_keyColor, u_keyIntensity, u_keyRadius, keyShadow);
 
@@ -197,7 +203,10 @@ void main() {
   }
 
   vec3 ambientCol = albedo * u_ambient * ao;
-  vec3 color = (ambientCol + Lo * mix(0.35, 1.0, ao)) * u_exposure;
+  vec3 relitColor = (ambientCol + Lo * fgLightMask * mix(0.35, 1.0, ao)) * u_exposure;
+  // Preserve natural ambient exposure on far background/sky so it doesn't turn neon or pitch-black
+  vec3 naturalBg = albedo * mix(0.55, 0.92, u_ambient) * u_exposure;
+  vec3 color = mix(relitColor, naturalBg, bgKeepMask * 0.85);
 
   // Filmic ACES-like tone mapping + gamma encode
   color = (color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14);
@@ -379,6 +388,7 @@ function RelightCanvas({
     gl.uniform1f(gl.getUniformLocation(prog, 'u_specBoost'), params.specBoost);
     gl.uniform1f(gl.getUniformLocation(prog, 'u_exposure'), params.exposure);
     gl.uniform1f(gl.getUniformLocation(prog, 'u_depthScale'), 0.35);
+    gl.uniform1f(gl.getUniformLocation(prog, 'u_depthFalloff'), params.depthFalloff ?? 0.78);
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }, [keyLight, fillLight, params]);
@@ -545,6 +555,7 @@ export default function RelightSubTab({ apiKey, onHistoryAdd }) {
     sssStrength: LIGHT_PRESETS[0].sssStrength,
     specBoost: LIGHT_PRESETS[0].specBoost,
     exposure: LIGHT_PRESETS[0].exposure,
+    depthFalloff: LIGHT_PRESETS[0].depthFalloff,
   });
 
   const exportCanvasRef = useRef(null);
@@ -560,6 +571,7 @@ export default function RelightSubTab({ apiKey, onHistoryAdd }) {
       sssStrength: p.sssStrength,
       specBoost: p.specBoost,
       exposure: p.exposure,
+      depthFalloff: p.depthFalloff ?? 0.78,
     });
   };
 
@@ -821,6 +833,7 @@ export default function RelightSubTab({ apiKey, onHistoryAdd }) {
               <span className="block text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--fg)' }}>
                 Surface & Shadows
               </span>
+              <ParamSlider label="Depth Falloff (BG)" value={params.depthFalloff ?? 0.78} min={0} max={1} step={0.02} onChange={(v) => setParams((p) => ({ ...p, depthFalloff: v }))} />
               <ParamSlider label="Ambient Fill" value={params.ambient} min={0} max={0.8} step={0.01} onChange={(v) => setParams((p) => ({ ...p, ambient: v }))} />
               <ParamSlider label="3D Cast Shadows" value={params.shadowStrength} min={0} max={1} step={0.02} onChange={(v) => setParams((p) => ({ ...p, shadowStrength: v }))} />
               <ParamSlider label="AO Crevices" value={params.aoStrength} min={0} max={1} step={0.02} onChange={(v) => setParams((p) => ({ ...p, aoStrength: v }))} />
