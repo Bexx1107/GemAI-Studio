@@ -30,34 +30,40 @@ const PASS_META = [
 
 const LIGHT_PRESETS = [
   {
+    name: 'Original',
+    keyLight: { x: 0.28, y: 0.26, z: 0.55, color: '#fff4e6', intensity: 0.0, radius: 1.4 },
+    fillLight: { enabled: false, x: 0.82, y: 0.68, z: 0.45, color: '#8ab8ff', intensity: 0.0, radius: 1.8 },
+    ambient: 1.0, aoStrength: 0.0, shadowStrength: 0.0, sssStrength: 0.0, specBoost: 0.0, exposure: 1.0, depthFalloff: 0.78, originalBlend: 1.0, filmicContrast: 0.0,
+  },
+  {
     name: 'Studio Key',
     keyLight: { x: 0.28, y: 0.26, z: 0.55, color: '#fff4e6', intensity: 2.2, radius: 1.4 },
     fillLight: { enabled: true, x: 0.82, y: 0.68, z: 0.45, color: '#8ab8ff', intensity: 0.75, radius: 1.8 },
-    ambient: 0.22, aoStrength: 0.65, shadowStrength: 0.0, sssStrength: 0.35, specBoost: 0.0, exposure: 1.05, depthFalloff: 0.78,
+    ambient: 0.28, aoStrength: 0.55, shadowStrength: 0.0, sssStrength: 0.35, specBoost: 0.0, exposure: 1.0, depthFalloff: 0.78, originalBlend: 0.25, filmicContrast: 0.3,
   },
   {
     name: 'Golden Hour',
     keyLight: { x: 0.14, y: 0.34, z: 0.38, color: '#ff9a3c', intensity: 2.7, radius: 1.5 },
     fillLight: { enabled: true, x: 0.86, y: 0.22, z: 0.65, color: '#4d7cff', intensity: 0.65, radius: 2.0 },
-    ambient: 0.16, aoStrength: 0.75, shadowStrength: 0.0, sssStrength: 0.55, specBoost: 0.15, exposure: 1.05, depthFalloff: 0.65,
+    ambient: 0.2, aoStrength: 0.65, shadowStrength: 0.0, sssStrength: 0.55, specBoost: 0.15, exposure: 1.02, depthFalloff: 0.65, originalBlend: 0.15, filmicContrast: 0.45,
   },
   {
     name: 'Cyber Neon',
     keyLight: { x: 0.18, y: 0.42, z: 0.42, color: '#00e5ff', intensity: 2.6, radius: 1.35 },
     fillLight: { enabled: true, x: 0.84, y: 0.36, z: 0.42, color: '#ff2a85', intensity: 2.3, radius: 1.35 },
-    ambient: 0.08, aoStrength: 0.8, shadowStrength: 0.0, sssStrength: 0.45, specBoost: 0.35, exposure: 1.08, depthFalloff: 0.85,
+    ambient: 0.1, aoStrength: 0.75, shadowStrength: 0.0, sssStrength: 0.45, specBoost: 0.35, exposure: 1.05, depthFalloff: 0.85, originalBlend: 0.0, filmicContrast: 0.65,
   },
   {
     name: 'Noir Rim',
     keyLight: { x: 0.86, y: 0.22, z: 0.24, color: '#eef4ff', intensity: 3.1, radius: 1.15 },
     fillLight: { enabled: false, x: 0.2, y: 0.7, z: 0.5, color: '#3b4a6b', intensity: 0.25, radius: 1.6 },
-    ambient: 0.06, aoStrength: 0.85, shadowStrength: 0.0, sssStrength: 0.25, specBoost: 0.2, exposure: 1.05, depthFalloff: 0.85,
+    ambient: 0.08, aoStrength: 0.8, shadowStrength: 0.0, sssStrength: 0.25, specBoost: 0.2, exposure: 1.02, depthFalloff: 0.85, originalBlend: 0.0, filmicContrast: 0.75,
   },
   {
     name: 'Candlelight',
     keyLight: { x: 0.46, y: 0.78, z: 0.32, color: '#ff7b29', intensity: 2.8, radius: 1.05 },
     fillLight: { enabled: true, x: 0.5, y: 0.15, z: 0.6, color: '#2b3c66', intensity: 0.35, radius: 2.0 },
-    ambient: 0.09, aoStrength: 0.8, shadowStrength: 0.0, sssStrength: 0.65, specBoost: 0.1, exposure: 1.02, depthFalloff: 0.85,
+    ambient: 0.12, aoStrength: 0.75, shadowStrength: 0.0, sssStrength: 0.65, specBoost: 0.1, exposure: 1.0, depthFalloff: 0.85, originalBlend: 0.1, filmicContrast: 0.55,
   },
 ];
 
@@ -82,6 +88,7 @@ uniform sampler2D u_normal;
 uniform sampler2D u_roughness;
 uniform sampler2D u_ao;
 uniform sampler2D u_sss;
+uniform sampler2D u_original;
 
 uniform vec2 u_aspect;        // (aspectRatio, 1.0)
 uniform vec3 u_keyPos;        // (x, y, z)
@@ -103,6 +110,8 @@ uniform float u_specBoost;
 uniform float u_exposure;
 uniform float u_depthScale;
 uniform float u_depthFalloff;
+uniform float u_originalBlend;
+uniform float u_filmicContrast;
 
 const float PI = 3.14159265359;
 
@@ -178,7 +187,9 @@ vec3 evalLight(
 
 void main() {
   vec3 albedoSRGB = texture(u_albedo, v_uv).rgb;
-  vec3 albedo = pow(albedoSRGB, vec3(2.2));
+  vec3 origSRGB = texture(u_original, v_uv).rgb;
+  vec3 baseSRGB = mix(albedoSRGB, origSRGB, u_originalBlend);
+  vec3 albedo = pow(baseSRGB, vec3(2.2));
   float depth = texture(u_depth, v_uv).r;
   vec3 rawN = texture(u_normal, v_uv).rgb * 2.0 - 1.0;
   // Flip Y to match screen-space top-down UV coordinates
@@ -205,12 +216,15 @@ void main() {
   vec3 ambientCol = albedo * u_ambient * ao;
   vec3 relitColor = (ambientCol + Lo * fgLightMask * mix(0.35, 1.0, ao)) * u_exposure;
   // Preserve natural ambient exposure on far background/sky so it doesn't turn neon or pitch-black
-  vec3 naturalBg = albedo * mix(0.55, 0.92, u_ambient) * u_exposure;
-  vec3 color = mix(relitColor, naturalBg, bgKeepMask * 0.85);
+  vec3 naturalBg = albedo * mix(0.55, 1.0, clamp(u_ambient, 0.0, 1.0)) * u_exposure;
+  vec3 linearColor = mix(relitColor, naturalBg, bgKeepMask * 0.85);
 
-  // Filmic ACES-like tone mapping + gamma encode
-  color = (color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14);
-  color = pow(clamp(color, 0.0, 1.0), vec3(1.0 / 2.2));
+  // Neutral highlight-only soft-clip (1:1 exact match to original when filmicContrast = 0 and lights = 0)
+  vec3 neutralColor = linearColor / (1.0 + max(linearColor - 0.85, vec3(0.0)) * 0.45);
+  // ACES Filmic cinema S-curve
+  vec3 acesColor = (linearColor * (2.51 * linearColor + 0.03)) / (linearColor * (2.43 * linearColor + 0.59) + 0.14);
+  vec3 mapped = mix(neutralColor, acesColor, u_filmicContrast);
+  vec3 color = pow(clamp(mapped, 0.0, 1.0), vec3(1.0 / 2.2));
 
   outColor = vec4(color, 1.0);
 }`;
@@ -247,6 +261,7 @@ function loadImgElement(src) {
 // ─── WebGL2 Interactive Relighting Viewport ──────────────────────────────
 function RelightCanvas({
   maps,
+  sourceImage,
   keyLight, setKeyLight,
   fillLight, setFillLight,
   params,
@@ -313,12 +328,14 @@ function RelightCanvas({
       roughness: createTex(3, 'u_roughness', fallbackColors.roughness),
       ao: createTex(4, 'u_ao', fallbackColors.ao),
       sss: createTex(5, 'u_sss', fallbackColors.sss),
+      original: createTex(6, 'u_original', fallbackColors.albedo),
     };
 
     glStateRef.current = { gl, prog, textures };
 
-    // Load all available map images asynchronously into GPU textures
+    // Load all available map images + original source photo asynchronously into GPU textures
     (async () => {
+      const origLayer = sourceImage?.base64 ? sourceImage : maps.albedo;
       for (const m of PASS_META) {
         const layer = maps[m.key];
         if (!layer?.base64) continue;
@@ -339,8 +356,19 @@ function RelightCanvas({
           console.warn(`Failed loading ${m.key} texture:`, err);
         }
       }
+      if (origLayer?.base64) {
+        try {
+          const origImg = await loadImgElement(imageToDataUrl(origLayer.base64, origLayer.mimeType || 'image/png'));
+          if (!cancelled) {
+            gl.activeTexture(gl.TEXTURE6);
+            gl.bindTexture(gl.TEXTURE_2D, texMap.original);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, origImg);
+          }
+        } catch (err) {
+          console.warn('Failed loading original texture:', err);
+        }
+      }
       if (!cancelled) {
-        // Trigger a fresh draw after textures finish uploading
         glStateRef.current?.draw?.();
       }
     })();
@@ -354,7 +382,7 @@ function RelightCanvas({
       gl.deleteShader(fs);
       glStateRef.current = null;
     };
-  }, [maps]);
+  }, [maps, sourceImage]);
 
   // Draw frame whenever light positions or material uniforms change
   const drawFrame = useCallback(() => {
@@ -389,6 +417,8 @@ function RelightCanvas({
     gl.uniform1f(gl.getUniformLocation(prog, 'u_exposure'), params.exposure);
     gl.uniform1f(gl.getUniformLocation(prog, 'u_depthScale'), 0.35);
     gl.uniform1f(gl.getUniformLocation(prog, 'u_depthFalloff'), params.depthFalloff ?? 0.78);
+    gl.uniform1f(gl.getUniformLocation(prog, 'u_originalBlend'), params.originalBlend ?? 0.25);
+    gl.uniform1f(gl.getUniformLocation(prog, 'u_filmicContrast'), params.filmicContrast ?? 0.3);
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }, [keyLight, fillLight, params]);
@@ -546,16 +576,19 @@ export default function RelightSubTab({ apiKey, onHistoryAdd }) {
   const [error, setError] = useState('');
   const [viewMode, setViewMode] = useState('relit'); // 'relit' | 'original' | 'albedo' | 'depth' | 'normal' | 'roughness' | 'ao' | 'sss'
 
-  const [keyLight, setKeyLight] = useState(LIGHT_PRESETS[0].keyLight);
-  const [fillLight, setFillLight] = useState(LIGHT_PRESETS[0].fillLight);
+  const defaultPreset = LIGHT_PRESETS[1]; // Studio Key
+  const [keyLight, setKeyLight] = useState(defaultPreset.keyLight);
+  const [fillLight, setFillLight] = useState(defaultPreset.fillLight);
   const [params, setParams] = useState({
-    ambient: LIGHT_PRESETS[0].ambient,
-    aoStrength: LIGHT_PRESETS[0].aoStrength,
-    shadowStrength: LIGHT_PRESETS[0].shadowStrength,
-    sssStrength: LIGHT_PRESETS[0].sssStrength,
-    specBoost: LIGHT_PRESETS[0].specBoost,
-    exposure: LIGHT_PRESETS[0].exposure,
-    depthFalloff: LIGHT_PRESETS[0].depthFalloff,
+    ambient: defaultPreset.ambient,
+    aoStrength: defaultPreset.aoStrength,
+    shadowStrength: defaultPreset.shadowStrength,
+    sssStrength: defaultPreset.sssStrength,
+    specBoost: defaultPreset.specBoost,
+    exposure: defaultPreset.exposure,
+    depthFalloff: defaultPreset.depthFalloff,
+    originalBlend: defaultPreset.originalBlend,
+    filmicContrast: defaultPreset.filmicContrast,
   });
 
   const exportCanvasRef = useRef(null);
@@ -572,6 +605,8 @@ export default function RelightSubTab({ apiKey, onHistoryAdd }) {
       specBoost: p.specBoost,
       exposure: p.exposure,
       depthFalloff: p.depthFalloff ?? 0.78,
+      originalBlend: p.originalBlend ?? 0.25,
+      filmicContrast: p.filmicContrast ?? 0.3,
     });
   };
 
@@ -833,8 +868,10 @@ export default function RelightSubTab({ apiKey, onHistoryAdd }) {
               <span className="block text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--fg)' }}>
                 Surface & Shadows
               </span>
+              <ParamSlider label="Original Light" value={params.originalBlend ?? 0.25} min={0} max={1} step={0.02} onChange={(v) => setParams((p) => ({ ...p, originalBlend: v }))} />
+              <ParamSlider label="Ambient Fill" value={params.ambient} min={0} max={1.2} step={0.01} onChange={(v) => setParams((p) => ({ ...p, ambient: v }))} />
+              <ParamSlider label="Filmic Contrast" value={params.filmicContrast ?? 0.3} min={0} max={1} step={0.02} onChange={(v) => setParams((p) => ({ ...p, filmicContrast: v }))} />
               <ParamSlider label="Depth Falloff (BG)" value={params.depthFalloff ?? 0.78} min={0} max={1} step={0.02} onChange={(v) => setParams((p) => ({ ...p, depthFalloff: v }))} />
-              <ParamSlider label="Ambient Fill" value={params.ambient} min={0} max={0.8} step={0.01} onChange={(v) => setParams((p) => ({ ...p, ambient: v }))} />
               <ParamSlider label="3D Cast Shadows" value={params.shadowStrength} min={0} max={1} step={0.02} onChange={(v) => setParams((p) => ({ ...p, shadowStrength: v }))} />
               <ParamSlider label="AO Crevices" value={params.aoStrength} min={0} max={1} step={0.02} onChange={(v) => setParams((p) => ({ ...p, aoStrength: v }))} />
               <ParamSlider label="Specular Gloss" value={params.specBoost} min={0} max={2.5} step={0.05} onChange={(v) => setParams((p) => ({ ...p, specBoost: v }))} />
@@ -907,6 +944,7 @@ export default function RelightSubTab({ apiKey, onHistoryAdd }) {
             {viewMode === 'relit' ? (
               <RelightCanvas
                 maps={maps}
+                sourceImage={sourceImage}
                 keyLight={keyLight}
                 setKeyLight={setKeyLight}
                 fillLight={fillLight}
