@@ -834,9 +834,9 @@ export default function RelightSubTab({ apiKey, onHistoryAdd }) {
         {extracting ? (
           <div className="w-full max-w-2xl mx-auto my-auto">
             <FerroLoader
-              aspectClass="aspect-video"
-              label="Extracting 6 PBR Maps (NB3)"
-              prompt="Albedo · Z-Depth · Normal · Roughness · Ambient Occlusion · SSS Mask"
+              aspectRatio="16/9"
+              label="Extracting PBR"
+              className="rounded-2xl"
             />
           </div>
         ) : hasMaps ? (
