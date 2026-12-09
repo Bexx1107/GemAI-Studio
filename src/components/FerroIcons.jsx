@@ -107,6 +107,17 @@ export function RelightIcon({ size = 16, className = 'ico' }) {
   );
 }
 
+// Stage: layered scene decomposition & object repositioning
+export function StageIcon({ size = 16, className = 'ico' }) {
+  return (
+    <svg {...base(size)} className={className} aria-hidden="true">
+      <path d="m12 3 8 4.5-8 4.5-8-4.5L12 3Z" fill="currentColor" fillOpacity="0.16" />
+      <path d="m4 12 8 4.5 8-4.5" />
+      <path d="m4 16.5 8 4.5 8-4.5" />
+    </svg>
+  );
+}
+
 // Character Sheet: turnaround subject frame
 export function CharacterIcon({ size = 16, className = 'ico' }) {
   return (
