@@ -147,7 +147,8 @@ export async function downloadImage(base64, mimeType, filename = 'image') {
 
   let ext = 'png';
   if (safeMimeType) {
-    if (safeMimeType.includes('jpeg') || safeMimeType.includes('jpg')) ext = 'jpg';
+    if (safeMimeType.includes('svg')) ext = 'svg';
+    else if (safeMimeType.includes('jpeg') || safeMimeType.includes('jpg')) ext = 'jpg';
     else if (safeMimeType.includes('webp')) ext = 'webp';
     else if (safeMimeType.includes('gif')) ext = 'gif';
   }
@@ -195,19 +196,22 @@ export function imageToDataUrl(base64, mimeType) {
 }
 
 /**
- * Generates a lightweight display thumbnail (~30-45KB JPEG) off the main thread
- * using native C++ fetch()->blob() + createImageBitmap({ resizeWidth }) so 8K images
- * never freeze the UI or allocate 132MB GPU textures in the gallery grid.
+ * Generates a lightweight display thumbnail (~30-45KB) off the main thread
+ * using native C++ fetch()->blob() + createImageBitmap({ resizeWidth }).
+ * Preserves alpha transparency (WebP) when preserveAlpha is true, and passes SVGs through untouched.
  */
-export async function createThumbnail(base64, mimeType = 'image/png', maxDim = 640, quality = 0.82) {
+export async function createThumbnail(base64, mimeType = 'image/png', maxDim = 640, quality = 0.82, preserveAlpha = false) {
   if (!base64) return null;
+  if (mimeType && mimeType.includes('svg')) {
+    return { base64, mimeType: 'image/svg+xml' };
+  }
   if (base64.length < 100000) {
     return { base64, mimeType };
   }
+  const outMime = preserveAlpha ? 'image/webp' : 'image/jpeg';
   try {
     const blob = await base64ToBlobAsync(base64, mimeType);
     if (typeof createImageBitmap === 'function') {
-      // Resize directly during C++ decode (avoids ever allocating a 7680×4320 full bitmap!)
       const bmp = await createImageBitmap(blob, {
         resizeWidth: maxDim,
         resizeQuality: 'medium',
@@ -218,8 +222,8 @@ export async function createThumbnail(base64, mimeType = 'image/png', maxDim = 6
       const ctx = canvas.getContext('2d');
       ctx.drawImage(bmp, 0, 0);
       bmp.close();
-      const dataUrl = canvas.toDataURL('image/jpeg', quality);
-      return { base64: dataUrl.split(',')[1], mimeType: 'image/jpeg' };
+      const dataUrl = canvas.toDataURL(outMime, quality);
+      return { base64: dataUrl.split(',')[1], mimeType: outMime };
     }
   } catch {
     // Fallback below
@@ -240,8 +244,8 @@ export async function createThumbnail(base64, mimeType = 'image/png', maxDim = 6
         canvas.height = h;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, w, h);
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
-        resolve({ base64: dataUrl.split(',')[1], mimeType: 'image/jpeg' });
+        const dataUrl = canvas.toDataURL(outMime, quality);
+        resolve({ base64: dataUrl.split(',')[1], mimeType: outMime });
       } catch {
         resolve(null);
       }
@@ -249,4 +253,32 @@ export async function createThumbnail(base64, mimeType = 'image/png', maxDim = 6
     img.onerror = () => resolve(null);
     img.src = `data:${mimeType};base64,${base64}`;
   });
+}
+
+/**
+ * Bundles multiple transparent PNG layers into a single ZIP file (lazy-loads JSZip on demand).
+ */
+export async function downloadLayersZip(layers, baseName = 'layers') {
+  if (!Array.isArray(layers) || layers.length === 0) return;
+  const { default: JSZip } = await import('jszip');
+  const zip = new JSZip();
+  for (let i = 0; i < layers.length; i++) {
+    const layer = layers[i];
+    if (!layer?.base64) continue;
+    const ext = layer.mimeType?.includes('svg') ? 'svg' : 'png';
+    const safeLabel = (layer.label || `layer_${i}`)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '');
+    zip.file(`${String(i).padStart(2, '0')}_${safeLabel}.${ext}`, layer.base64, { base64: true });
+  }
+  const blob = await zip.generateAsync({ type: 'blob' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${baseName}.zip`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }

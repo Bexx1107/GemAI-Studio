@@ -260,35 +260,210 @@ type geminiGenResult struct {
 	Text     string
 }
 
+type geminiGenOpts struct {
+	Prompt        string
+	Model         string
+	AspectRatio   string
+	Resolution    string
+	ThinkingLevel string
+	OutputMode    string // standard | transparent | svg | layers | upscale
+	SourceBase64  string
+	SourceMime    string
+}
+
+func normalizeThinkingEnum(level string) string {
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case "low", "minimal":
+		return "MINIMAL"
+	case "medium":
+		return "MEDIUM"
+	case "high":
+		return "HIGH"
+	default:
+		return ""
+	}
+}
+
 func (a *App) callGeminiImageWithKey(apiKey, prompt, model, aspectRatio, resolution, sourceBase64, sourceMime string) (*geminiGenResult, error) {
+	return a.callGeminiImageWithOpts(apiKey, geminiGenOpts{
+		Prompt:       prompt,
+		Model:        model,
+		AspectRatio:  aspectRatio,
+		Resolution:   resolution,
+		SourceBase64: sourceBase64,
+		SourceMime:   sourceMime,
+	})
+}
+
+func (a *App) callGeminiInteractions(apiKey string, opts geminiGenOpts) (*geminiGenResult, error) {
+	input := []map[string]any{}
+	if opts.SourceBase64 != "" {
+		mime := opts.SourceMime
+		if mime == "" {
+			mime = "image/png"
+		}
+		input = append(input, map[string]any{
+			"type":      "image",
+			"mime_type": mime,
+			"data":      stripDataURLPrefix(opts.SourceBase64),
+		})
+	}
+	if opts.Prompt != "" {
+		text := opts.Prompt
+		if opts.OutputMode == "layers" {
+			text += "\nDecompose into separate full-canvas RGBA layers (Layer 0 clean background, Layers 1..N transparent cutouts)."
+		}
+		input = append(input, map[string]any{"type": "text", "text": text})
+	}
+
+	genCfg := map[string]any{}
+	if tl := normalizeThinkingEnum(opts.ThinkingLevel); tl != "" {
+		genCfg["thinking_level"] = strings.ToLower(tl)
+	}
+	if opts.OutputMode == "svg" {
+		genCfg["image_config"] = map[string]any{"task": "svg_layering"}
+	} else if opts.OutputMode == "upscale" {
+		genCfg["image_config"] = map[string]any{"task": "upscale"}
+	}
+
+	respFmt := map[string]any{"type": "image"}
+	if opts.AspectRatio != "" && opts.AspectRatio != "auto" {
+		respFmt["aspect_ratio"] = opts.AspectRatio
+	}
+	if opts.Resolution != "" && opts.Resolution != "auto" {
+		respFmt["image_size"] = strings.ToUpper(opts.Resolution)
+	}
+	if opts.OutputMode == "transparent" || opts.OutputMode == "layers" {
+		respFmt["background"] = "transparent"
+		respFmt["mime_type"] = "image/png"
+	}
+
+	payload := map[string]any{
+		"model":           "gemini-nano-banana-3",
+		"input":           input,
+		"response_format": respFmt,
+	}
+	if len(genCfg) > 0 {
+		payload["generation_config"] = genCfg
+	}
+	if opts.OutputMode == "svg" || opts.OutputMode == "layers" {
+		payload["response_modalities"] = []string{"text", "image"}
+	}
+
+	bodyBytes, _ := json.Marshal(payload)
+	req, err := http.NewRequest(http.MethodPost, "https://generativelanguage.googleapis.com/v1beta/interactions", bytes.NewReader(bodyBytes))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-goog-api-key", apiKey)
+
+	client := &http.Client{Timeout: 240 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	respBytes, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("Gemini Interactions API HTTP %d: %s", resp.StatusCode, string(respBytes))
+	}
+
+	var parsed struct {
+		OutputImage *struct {
+			Data     string `json:"data"`
+			MimeType string `json:"mime_type"`
+		} `json:"output_image"`
+		Steps []struct {
+			Type    string `json:"type"`
+			Content []struct {
+				Type     string `json:"type"`
+				Text     string `json:"text"`
+				Data     string `json:"data"`
+				MimeType string `json:"mime_type"`
+			} `json:"content"`
+		} `json:"steps"`
+	}
+	if err := json.Unmarshal(respBytes, &parsed); err != nil {
+		return nil, err
+	}
+
+	out := &geminiGenResult{}
+	if parsed.OutputImage != nil && parsed.OutputImage.Data != "" {
+		out.Base64 = parsed.OutputImage.Data
+		out.MimeType = parsed.OutputImage.MimeType
+		if out.MimeType == "" {
+			out.MimeType = "image/png"
+		}
+	}
+	for _, s := range parsed.Steps {
+		for _, c := range s.Content {
+			if c.Type == "text" && c.Text != "" {
+				out.Text += c.Text
+			}
+			if (c.Type == "image" || c.Type == "svg") && c.Data != "" {
+				// Prefer SVG when svg mode was explicitly requested
+				if opts.OutputMode == "svg" && strings.Contains(c.MimeType, "svg") {
+					out.Base64 = c.Data
+					out.MimeType = "image/svg+xml"
+				} else if out.Base64 == "" {
+					out.Base64 = c.Data
+					out.MimeType = c.MimeType
+					if out.MimeType == "" {
+						out.MimeType = "image/png"
+					}
+				}
+			}
+		}
+	}
+	if out.Base64 == "" {
+		return nil, fmt.Errorf("Interactions API did not return an image (text: %s)", out.Text)
+	}
+	return out, nil
+}
+
+func (a *App) callGeminiImageWithOpts(apiKey string, opts geminiGenOpts) (*geminiGenResult, error) {
 	if apiKey == "" {
 		return nil, fmt.Errorf("Gemini API key is not configured (pass Authorization: Bearer AIzaSy...)")
 	}
 
-	modelID := resolveModelID(model)
+	modelID := resolveModelID(opts.Model)
+	mode := strings.ToLower(strings.TrimSpace(opts.OutputMode))
+	if modelID == "gemini-nano-banana-3" && mode != "" && mode != "standard" {
+		opts.OutputMode = mode
+		return a.callGeminiInteractions(apiKey, opts)
+	}
+
 	parts := []map[string]any{}
-	if sourceBase64 != "" {
+	if opts.SourceBase64 != "" {
+		sourceMime := opts.SourceMime
 		if sourceMime == "" {
 			sourceMime = "image/png"
 		}
 		parts = append(parts, map[string]any{
 			"inlineData": map[string]any{
 				"mimeType": sourceMime,
-				"data":     stripDataURLPrefix(sourceBase64),
+				"data":     stripDataURLPrefix(opts.SourceBase64),
 			},
 		})
 	}
-	parts = append(parts, map[string]any{"text": prompt})
+	parts = append(parts, map[string]any{"text": opts.Prompt})
 
 	genCfg := map[string]any{
 		"responseModalities": []string{"TEXT", "IMAGE"},
 	}
-	imgCfg := map[string]any{}
-	if aspectRatio != "" && aspectRatio != "auto" {
-		imgCfg["aspectRatio"] = aspectRatio
+	if (modelID == "gemini-nano-banana-2.1" || modelID == "gemini-nano-banana-3") && opts.ThinkingLevel != "" {
+		if tl := normalizeThinkingEnum(opts.ThinkingLevel); tl != "" {
+			genCfg["thinkingConfig"] = map[string]any{"thinkingLevel": tl}
+		}
 	}
-	if resolution != "" && resolution != "auto" {
-		imgCfg["imageSize"] = resolution
+	imgCfg := map[string]any{}
+	if opts.AspectRatio != "" && opts.AspectRatio != "auto" {
+		imgCfg["aspectRatio"] = opts.AspectRatio
+	}
+	if opts.Resolution != "" && opts.Resolution != "auto" {
+		imgCfg["imageSize"] = strings.ToUpper(opts.Resolution)
 	}
 	if len(imgCfg) > 0 {
 		genCfg["imageConfig"] = imgCfg
@@ -356,10 +531,12 @@ func (a *App) callGeminiImageWithKey(apiKey, prompt, model, aspectRatio, resolut
 
 func (a *App) handleV1Generate(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Prompt      string `json:"prompt"`
-		Model       string `json:"model"`
-		AspectRatio string `json:"aspectRatio"`
-		Resolution  string `json:"resolution"`
+		Prompt        string `json:"prompt"`
+		Model         string `json:"model"`
+		AspectRatio   string `json:"aspectRatio"`
+		Resolution    string `json:"resolution"`
+		ThinkingLevel string `json:"thinkingLevel"`
+		OutputMode    string `json:"outputMode"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Prompt) == "" {
 		writeErr(w, http.StatusBadRequest, "Missing prompt")
@@ -367,7 +544,14 @@ func (a *App) handleV1Generate(w http.ResponseWriter, r *http.Request) {
 	}
 	apiKey, isBYOK, _ := a.resolveCallerApiKey(r)
 	start := time.Now()
-	res, err := a.callGeminiImageWithKey(apiKey, body.Prompt, body.Model, body.AspectRatio, body.Resolution, "", "")
+	res, err := a.callGeminiImageWithOpts(apiKey, geminiGenOpts{
+		Prompt:        body.Prompt,
+		Model:         body.Model,
+		AspectRatio:   body.AspectRatio,
+		Resolution:    body.Resolution,
+		ThinkingLevel: body.ThinkingLevel,
+		OutputMode:    body.OutputMode,
+	})
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err.Error())
 		return
@@ -523,10 +707,12 @@ func (a *App) handleMCP(w http.ResponseWriter, r *http.Request) {
 				"inputSchema": map[string]any{
 					"type": "object",
 					"properties": map[string]any{
-						"prompt":      map[string]any{"type": "string"},
-						"model":       map[string]any{"type": "string", "default": "banana21"},
-						"aspectRatio": map[string]any{"type": "string", "default": "16:9"},
-						"resolution":  map[string]any{"type": "string", "default": "2K"},
+						"prompt":        map[string]any{"type": "string"},
+						"model":         map[string]any{"type": "string", "default": "banana3"},
+						"aspectRatio":   map[string]any{"type": "string", "default": "16:9"},
+						"resolution":    map[string]any{"type": "string", "default": "2K"},
+						"thinkingLevel": map[string]any{"type": "string", "enum": []string{"minimal", "medium", "high"}},
+						"outputMode":    map[string]any{"type": "string", "enum": []string{"standard", "transparent", "svg", "layers"}, "default": "standard"},
 					},
 					"required": []string{"prompt"},
 				},
@@ -552,8 +738,17 @@ func (a *App) handleMCP(w http.ResponseWriter, r *http.Request) {
 			model, _ := p.Arguments["model"].(string)
 			ar, _ := p.Arguments["aspectRatio"].(string)
 			resOpt, _ := p.Arguments["resolution"].(string)
+			thinkOpt, _ := p.Arguments["thinkingLevel"].(string)
+			outMode, _ := p.Arguments["outputMode"].(string)
 			apiKey, isBYOK, _ := a.resolveCallerApiKey(r)
-			res, err := a.callGeminiImageWithKey(apiKey, prompt, model, ar, resOpt, "", "")
+			res, err := a.callGeminiImageWithOpts(apiKey, geminiGenOpts{
+				Prompt:        prompt,
+				Model:         model,
+				AspectRatio:   ar,
+				Resolution:    resOpt,
+				ThinkingLevel: thinkOpt,
+				OutputMode:    outMode,
+			})
 			if err != nil {
 				reply(map[string]any{
 					"isError": true,

@@ -153,8 +153,141 @@ function buildParts(promptText, referenceImages = []) {
   return parts;
 }
 
+// ─── Nano Banana 3 Interactions API Helper (v1beta/interactions) ──
+const INTERACTIONS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+
+async function callInteractionsAPI(apiKey, body) {
+  return withRetry(async () => {
+    const res = await fetch(INTERACTIONS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      let errMsg = `HTTP ${res.status}`;
+      try {
+        const parsed = JSON.parse(errText);
+        errMsg = parsed?.error?.message || parsed?.message || errMsg;
+      } catch {
+        if (errText) errMsg = `${errMsg}: ${errText.slice(0, 300)}`;
+      }
+      throw new Error(errMsg);
+    }
+    return res.json();
+  });
+}
+
+function extractInteractionsOutputs(data) {
+  const images = [];
+  let svg = null;
+  let text = '';
+
+  const pushMedia = (b64, mime, label = '') => {
+    if (!b64) return;
+    const m = mime || 'image/png';
+    if (m.includes('svg')) {
+      svg = { base64: b64, mimeType: 'image/svg+xml' };
+    } else {
+      images.push({ base64: b64, mimeType: m, label });
+    }
+  };
+
+  if (data?.output_image?.data) {
+    pushMedia(data.output_image.data, data.output_image.mime_type || 'image/png', 'Output');
+  }
+
+  const collectContent = (arr) => {
+    if (!Array.isArray(arr)) return;
+    for (const item of arr) {
+      if (!item) continue;
+      if (item.type === 'text' && item.text) {
+        text += (text ? '\n' : '') + item.text;
+      } else if ((item.type === 'image' || item.type === 'svg') && item.data) {
+        pushMedia(item.data, item.mime_type || (item.type === 'svg' ? 'image/svg+xml' : 'image/png'), item.label || '');
+      } else if (item.inline_data?.data || item.inlineData?.data) {
+        const id = item.inline_data || item.inlineData;
+        pushMedia(id.data, id.mime_type || id.mimeType || 'image/png');
+      }
+    }
+  };
+
+  if (Array.isArray(data?.outputs)) {
+    collectContent(data.outputs);
+  }
+  if (Array.isArray(data?.steps)) {
+    for (const step of data.steps) {
+      if (step?.type && step.type !== 'model_output' && step.type !== 'output') continue;
+      collectContent(step?.content);
+    }
+  }
+
+  // Deduplicate identical images (some responses include output_image + steps copy)
+  const uniqueImages = [];
+  const seen = new Set();
+  for (const img of images) {
+    const sig = `${img.mimeType}:${img.base64.length}:${img.base64.slice(0, 32)}`;
+    if (!seen.has(sig)) {
+      seen.add(sig);
+      uniqueImages.push(img);
+    }
+  }
+
+  const primaryImage = uniqueImages[0] || svg || null;
+  if (!primaryImage && text) {
+    throw new Error(`Model Refusal: ${text}`);
+  }
+  if (!primaryImage) {
+    throw new Error('Generation failed: No image returned from Nano Banana 3 Interactions API.');
+  }
+
+  const layers = uniqueImages.length > 1
+    ? uniqueImages.map((img, idx) => ({
+        base64: img.base64,
+        mimeType: img.mimeType,
+        label: img.label || (idx === 0 ? 'Layer 0 · Background' : `Layer ${idx}`),
+      }))
+    : null;
+
+  return { image: primaryImage, svg, layers, text };
+}
+
+// ─── Direct Upscaling (Nano Banana 3 task="upscale") ─────────────
+export async function upscaleImage(apiKey, { image, targetSize = '4K' }) {
+  if (!image?.base64) throw new Error('Source image required for upscaling');
+  const size = ['2K', '4K', '8K'].includes(String(targetSize).toUpperCase())
+    ? String(targetSize).toUpperCase()
+    : '4K';
+
+  const body = {
+    model: 'gemini-nano-banana-3',
+    input: [
+      {
+        type: 'image',
+        data: image.base64,
+        mime_type: image.mimeType || 'image/png',
+      },
+    ],
+    generation_config: {
+      image_config: { task: 'upscale' },
+    },
+    response_format: {
+      type: 'image',
+      image_size: size,
+    },
+  };
+
+  return trackCall('upscaleImage', 'gemini-nano-banana-3', { config: { imageConfig: { imageSize: size } } }, async () => {
+    const data = await callInteractionsAPI(apiKey, body);
+    return { ...extractInteractionsOutputs(data), apiPayload: body };
+  });
+}
+
 // ─── Core Image Generation ─────────────────────────────────────
-export async function generateImage(apiKey, { modelId, prompt, styleGuideKey, customStyleGuide, entityRefs = [], generalRefs = [], constantLocationJSON = null, aspectRatio = null, resolution = null, advancedConfig = {} }) {
+export async function generateImage(apiKey, { modelId, prompt, styleGuideKey, customStyleGuide, entityRefs = [], generalRefs = [], constantLocationJSON = null, aspectRatio = null, resolution = null, advancedConfig = {}, outputMode = 'standard' }) {
   const ai = getAI(apiKey);
 
   // ── Filter entity refs: include if mentioned in prompt (with or without @) or if explicitly passed for scene ──
@@ -257,12 +390,70 @@ export async function generateImage(apiKey, { modelId, prompt, styleGuideKey, cu
 
   // Config — matches stable build: IMAGE-only + always imageConfig
   const activeModelId = resolveImageModelId(modelId);
+  const imgCfg = getImageConfig(activeModelId, aspectRatio, resolution);
+
+  // Route Nano Banana 3 exclusive modes (Transparent PNG, Layered SVG, Split Layers)
+  // through the v1beta Interactions API
+  if (activeModelId === 'gemini-nano-banana-3' && outputMode && outputMode !== 'standard') {
+    const interactionInput = parts.map((p) => {
+      if (p.inlineData) {
+        return { type: 'image', mime_type: p.inlineData.mimeType || 'image/png', data: p.inlineData.data };
+      }
+      return { type: 'text', text: p.text };
+    });
+
+    if (outputMode === 'layers') {
+      interactionInput.push({
+        type: 'text',
+        text: 'Decompose this scene into separate full-canvas coordinate-aligned RGBA layers: Layer 0 must be the clean inpainted background with foreground elements removed, and Layers 1..N must be individual foreground/subject/text layers on transparent PNG backgrounds.',
+      });
+    }
+
+    const thinkingLvl = advancedConfig?.thinkingConfig?.thinkingLevel
+      ? String(advancedConfig.thinkingConfig.thinkingLevel).toLowerCase()
+      : 'medium';
+
+    const interactionBody = {
+      model: 'gemini-nano-banana-3',
+      input: interactionInput,
+      generation_config: {
+        thinking_level: thinkingLvl,
+        ...(outputMode === 'svg' ? { image_config: { task: 'svg_layering' } } : {}),
+      },
+      response_format: {
+        type: 'image',
+        aspect_ratio: imgCfg.aspectRatio,
+        image_size: imgCfg.imageSize,
+        ...(outputMode === 'transparent' || outputMode === 'layers'
+          ? { background: 'transparent', mime_type: 'image/png' }
+          : {}),
+      },
+      ...(outputMode === 'svg' || outputMode === 'layers' ? { response_modalities: ['text', 'image'] } : {}),
+    };
+
+    try {
+      return await trackCall(
+        `generateImage:${outputMode}`,
+        activeModelId,
+        { contents: { parts }, config: { imageConfig: imgCfg } },
+        async () => {
+          const data = await callInteractionsAPI(apiKey, interactionBody);
+          return { ...extractInteractionsOutputs(data), outputMode, apiPayload: interactionBody };
+        }
+      );
+    } catch (err) {
+      console.error(`[generateImage:${outputMode}] Interactions API Error:`, err);
+      const msg = err?.message || err?.toString() || 'Unknown error';
+      throw new Error(`Nano Banana 3 (${outputMode}): ${msg}`);
+    }
+  }
+
   const requestPayload = {
     model: activeModelId,
     contents: { parts },
     config: {
       responseModalities: ['IMAGE'],
-      imageConfig: getImageConfig(activeModelId, aspectRatio, resolution),
+      imageConfig: imgCfg,
       ...advancedConfig,
     },
   };

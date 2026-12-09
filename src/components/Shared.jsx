@@ -889,6 +889,56 @@ export function StudioThinkingPicker({ modelKey, value = 'minimal', onChange, cl
   );
 }
 
+// ─── Output Mode Picker (Nano Banana 3 exclusive: Transparent PNG, Layered SVG, Split Layers) ──
+const NB3_OUTPUT_MODES = [
+  { key: 'standard', label: 'Standard', hint: 'Flat raster image' },
+  { key: 'transparent', label: 'Transparent', hint: 'Native RGBA PNG cutout' },
+  { key: 'svg', label: 'SVG', hint: 'Layered editable vector' },
+  { key: 'layers', label: 'Layers', hint: '3-6 split RGBA layers' },
+];
+
+export function StudioOutputModePicker({ modelKey, value = 'standard', onChange, className = '' }) {
+  if (modelKey !== 'banana3') return null;
+  const activeOpt = NB3_OUTPUT_MODES.find((o) => o.key === value) || NB3_OUTPUT_MODES[0];
+
+  return (
+    <div className={`animate-fade-in ${className}`}>
+      <div className="flex items-center justify-between mb-1.5">
+        <span
+          className="text-[10.5px] uppercase font-semibold tracking-wider"
+          style={{ color: 'var(--fg-faint)', fontFamily: 'var(--font-mono)' }}
+        >
+          Output Mode
+        </span>
+        <span className="text-[10px]" style={{ color: 'var(--fg-faint)' }}>
+          {activeOpt.hint}
+        </span>
+      </div>
+      <div
+        data-ff-pool="tight"
+        className="gem-seg-pool"
+        style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}
+      >
+        {NB3_OUTPUT_MODES.map((opt) => {
+          const isActive = value === opt.key;
+          return (
+            <button
+              key={opt.key}
+              type="button"
+              data-ff-drop
+              onClick={() => onChange(opt.key)}
+              className={`gem-seg-btn ${isActive ? 'is-active' : 'ff-btn-ghost'}`}
+              style={{ fontSize: 10.5 }}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 // ─── Unified Studio Primary Action Button (Ferrofluid Mercury CTA) ──
 export function StudioPrimaryButton({
   onClick,

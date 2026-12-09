@@ -4,20 +4,20 @@ import { estimateLiveCost } from '../../lib/usageTracker';
 import { 
   Sparkles, MapPin, ChevronDown, ChevronRight, Link2, Pause, Users, 
   Package, Badge, Pencil, Check, X, Maximize2, Download, FastForward, 
-  Trash2, RefreshCw, AlertTriangle, Layers, Plus, Eye, Atom, Orbit, Car, Compass, Camera, ImagePlus, RotateCcw
+  Trash2, RefreshCw, AlertTriangle, Layers, Plus, Eye, EyeOff, Atom, Orbit, Car, Compass, Camera, ImagePlus, RotateCcw, ArrowUpRight
 } from 'lucide-react';
 import { 
   ImageUpload, LoadingButton, ImageLightbox, ErrorBanner,
   StudioAspectRatioPicker, StudioModelSelector, StudioResolutionPicker, StudioPrimaryButton,
-  StudioThinkingPicker, getThinkingConfig
+  StudioThinkingPicker, StudioOutputModePicker, getThinkingConfig
 } from '../Shared';
 import PayloadViewer from '../PayloadViewer';
 import FerroLoader from '../FerroLoader';
 import DraggableCardList from '../DraggableCardList';
 import MentionTextarea from './MentionTextarea';
-import { generateImage, generateLocationDescription } from '../../lib/gemini';
+import { generateImage, generateLocationDescription, upscaleImage } from '../../lib/gemini';
 import { MODELS, STYLE_GUIDES, MODEL_DISPLAY, ASPECT_RATIOS } from '../../lib/constants';
-import { imageToDataUrl, imageToBlobUrlAsync, downloadImage, createThumbnail } from '../../lib/imageUtils';
+import { imageToDataUrl, imageToBlobUrlAsync, downloadImage, createThumbnail, downloadLayersZip } from '../../lib/imageUtils';
 import AdvancedSettings, { useAdvancedSettings, getAdvancedConfig } from './AdvancedSettings';
 
 const TYPE_DEFAULTS = {
@@ -602,6 +602,7 @@ const InspirationStarters = memo(function InspirationStarters({ onSelectPrompt }
 const GenerationParametersCard = memo(function GenerationParametersCard({
   modelKey, setModelKey,
   thinkingLevel, setThinkingLevel,
+  outputMode, setOutputMode,
   aspectRatio, setAspectRatio,
   imageCount, setImageCount,
   resolution, setResolution,
@@ -623,11 +624,18 @@ const GenerationParametersCard = memo(function GenerationParametersCard({
         />
       </div>
 
-      {/* Thinking Level (Nano Banana 2.1 only) */}
+      {/* Thinking Level (Nano Banana 2.1 & 3) */}
       <StudioThinkingPicker
         modelKey={modelKey}
         value={thinkingLevel}
         onChange={setThinkingLevel}
+      />
+
+      {/* Output Mode (Nano Banana 3 exclusive: Transparent PNG, Layered SVG, Split Layers) */}
+      <StudioOutputModePicker
+        modelKey={modelKey}
+        value={outputMode}
+        onChange={setOutputMode}
       />
 
       {/* Aspect Ratio Selector */}
@@ -770,6 +778,8 @@ const CanvasGallery = memo(function CanvasGallery({
   openPreviewList,
   setGeneralRefs,
   onSendToContinueScene,
+  onUpscaleItem,
+  onInspectLayers,
   apiKey,
   buildGenArgs
 }) {
@@ -953,8 +963,17 @@ const CanvasGallery = memo(function CanvasGallery({
           const imgSrc = displayImg?.base64 ? imageToDataUrl(displayImg.base64, displayImg.mimeType) : null;
 
           // Completed Result Card
-          const metaAspect = item.apiPayload?.generationConfig?.imageConfig?.aspectRatio || item.aspectRatio || null;
-          const metaExt = ((item.mimeType || item.image?.mimeType || displayImg?.mimeType)?.split('/')[1] || 'png').toUpperCase().replace('JPEG', 'JPG');
+          const metaAspect = item.apiPayload?.generationConfig?.imageConfig?.aspectRatio || item.apiPayload?.response_format?.aspect_ratio || item.aspectRatio || null;
+          const isTransparent = item.outputMode === 'transparent' || item.outputMode === 'layers';
+          const isSvg = Boolean(item.svg?.base64) || item.outputMode === 'svg' || (item.mimeType || '').includes('svg');
+          const layerCount = Array.isArray(item.layers) ? item.layers.length : 0;
+          const metaExt = isSvg
+            ? 'SVG'
+            : layerCount > 1
+              ? `${layerCount} LAYERS`
+              : isTransparent
+                ? 'RGBA · PNG'
+                : ((item.mimeType || item.image?.mimeType || displayImg?.mimeType)?.split('/')[1] || 'png').toUpperCase().replace('JPEG', 'JPG');
           const showSaveLabel = galleryColumns === 1;
           return (
             <div
@@ -967,9 +986,13 @@ const CanvasGallery = memo(function CanvasGallery({
             >
               {/* Inset Rounded Artwork Frame */}
               <div
-                className={`relative rounded-[16px] cursor-pointer overflow-hidden ${galleryColumns === 1 ? 'flex items-center justify-center' : ''}`}
-                style={{ background: 'var(--ground)', border: '1px solid var(--edge)' }}
+                className={`relative rounded-[16px] cursor-pointer overflow-hidden ${isTransparent || isSvg ? 'gem-checkerboard' : ''} ${galleryColumns === 1 ? 'flex items-center justify-center' : ''}`}
+                style={{ background: isTransparent || isSvg ? undefined : 'var(--ground)', border: '1px solid var(--edge)' }}
                 onClick={() => {
+                  if (layerCount > 1 && onInspectLayers) {
+                    onInspectLayers(item);
+                    return;
+                  }
                   const targetIdx = completedGalleryItems.findIndex(g => g.id === item.id);
                   openPreviewList(completedGalleryItems, targetIdx >= 0 ? targetIdx : 0);
                 }}
@@ -1064,6 +1087,28 @@ const CanvasGallery = memo(function CanvasGallery({
                       <FastForward size={13} />
                     </button>
                   )}
+                  {layerCount > 1 && onInspectLayers && (
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); onInspectLayers(item); }}
+                      className="ff-btn ff-btn-standalone ff-btn-secondary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center shrink-0"
+                      title={`Inspect ${layerCount} RGBA layers`}
+                      aria-label={`Inspect ${layerCount} RGBA layers`}
+                    >
+                      <Layers size={13} />
+                    </button>
+                  )}
+                  {!isSvg && apiKey && onUpscaleItem && (
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); onUpscaleItem(item); }}
+                      className="ff-btn ff-btn-standalone ff-btn-secondary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center shrink-0"
+                      title="Upscale to 4K (Nano Banana 3)"
+                      aria-label="Upscale to 4K"
+                    >
+                      <ArrowUpRight size={13} />
+                    </button>
+                  )}
                   <PayloadViewer payload={item.apiPayload} compact trigger="icon" />
                 </div>
 
@@ -1071,6 +1116,14 @@ const CanvasGallery = memo(function CanvasGallery({
                   type="button"
                   onClick={async (e) => {
                     e.stopPropagation();
+                    if (layerCount > 1) {
+                      await downloadLayersZip(item.layers, `layers_${item.id.slice(0, 8)}`);
+                      return;
+                    }
+                    if (item.svg?.base64) {
+                      await downloadImage(item.svg.base64, 'image/svg+xml', `vector_${item.id.slice(0, 8)}.svg`);
+                      return;
+                    }
                     const full = await getGalleryFullImage(item.id, item.image) || displayImg;
                     if (full?.base64) downloadImage(full.base64, full.mimeType, `gen_${item.id.slice(0, 8)}.png`);
                   }}
@@ -1079,11 +1132,11 @@ const CanvasGallery = memo(function CanvasGallery({
                       ? 'ff-btn ff-btn-standalone ff-btn-primary ff-btn-sm !h-8 !px-3.5 shrink-0'
                       : 'ff-btn ff-btn-standalone ff-btn-primary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center shrink-0'
                   }
-                  title="Download image"
-                  aria-label="Download image"
+                  title={layerCount > 1 ? 'Download all layers (.zip)' : isSvg ? 'Download editable SVG' : 'Download image'}
+                  aria-label={layerCount > 1 ? 'Download all layers' : isSvg ? 'Download SVG' : 'Download image'}
                 >
                   <Download size={13} />
-                  {showSaveLabel && <span>Save</span>}
+                  {showSaveLabel && <span>{layerCount > 1 ? 'ZIP' : isSvg ? 'SVG' : 'Save'}</span>}
                 </button>
               </div>
             </div>
@@ -1166,7 +1219,10 @@ const ChainCanvas = memo(function ChainCanvas({
 export default function GenerationSubTab({ apiKey, onHistoryAdd, onSendToContinueScene }) {
   const [prompt, setPrompt] = usePersistedState('gen_prompt', '');
   const [modelKey, setModelKey] = usePersistedState('gen_model', 'standard');
-  const [thinkingLevel, setThinkingLevel] = usePersistedState('gen_thinking', 'low');
+  const [thinkingLevel, setThinkingLevel] = usePersistedState('gen_thinking', 'minimal');
+  const [outputMode, setOutputMode] = usePersistedState('gen_outputMode', 'standard');
+  const [layerInspectItem, setLayerInspectItem] = useState(null);
+  const [hiddenLayerIdxs, setHiddenLayerIdxs] = useState(() => new Set());
   const [styleKey, setStyleKey] = usePersistedState('gen_style', 'none');
   const [customStyleGuide, setCustomStyleGuide] = usePersistedState('gen_customStyle', '');
   const [aspectRatioRaw, setAspectRatio] = usePersistedState('gen_aspect', '16:9');
@@ -1385,8 +1441,42 @@ export default function GenerationSubTab({ apiKey, onHistoryAdd, onSendToContinu
     constantLocationJSON: locationEnabled ? (locationCache || (locationName.trim() ? { name: locationName.trim(), description: locationName.trim() } : null)) : null, 
     aspectRatio, 
     resolution,
+    outputMode: modelKey === 'banana3' ? outputMode : 'standard',
     advancedConfig: { ...getAdvancedConfig(advanced.settings), ...getThinkingConfig(modelKey, thinkingLevel) },
-  }), [modelKey, thinkingLevel, styleKey, customStyleGuide, allEntityRefs, selectedGeneralRefs, locationEnabled, locationCache, locationName, aspectRatio, resolution, advanced.settings]);
+  }), [modelKey, thinkingLevel, outputMode, styleKey, customStyleGuide, allEntityRefs, selectedGeneralRefs, locationEnabled, locationCache, locationName, aspectRatio, resolution, advanced.settings]);
+
+  const handleInspectLayers = useCallback((item) => {
+    setHiddenLayerIdxs(new Set());
+    setLayerInspectItem(item);
+  }, []);
+
+  const handleUpscaleItem = useCallback(async (sourceItem) => {
+    if (!apiKey || !sourceItem) return;
+    const full = await getGalleryFullImage(sourceItem.id, sourceItem.image) || sourceItem.thumb;
+    if (!full?.base64) return;
+    const upscaleId = `up-${crypto.randomUUID()}`;
+    const labelPrompt = `[4K Upscale] ${sourceItem.prompt || ''}`.trim();
+    setGalleryResults((prev) => [
+      { id: upscaleId, prompt: labelPrompt, _pending: true, timestamp: Date.now() },
+      ...prev,
+    ].slice(0, 20));
+    try {
+      const r = await upscaleImage(apiKey, { image: full, targetSize: '4K' });
+      await saveGalleryFullImage(upscaleId, r.image);
+      const preserveAlpha = sourceItem.outputMode === 'transparent';
+      const thumb = await createThumbnail(r.image.base64, r.image.mimeType, 640, 0.82, preserveAlpha);
+      setGalleryResults((prev) => prev.map((g) =>
+        g.id === upscaleId
+          ? { ...g, thumb, _hasBlob: true, mimeType: r.image.mimeType, outputMode: sourceItem.outputMode || 'standard', text: r.text, apiPayload: r.apiPayload, _pending: false }
+          : g
+      ));
+      onHistoryAdd?.({ subTab: 'generation', model: 'Nano Banana 3 (Upscale 4K)', prompt: labelPrompt, result: r });
+    } catch (e) {
+      setGalleryResults((prev) => prev.map((g) =>
+        g.id === upscaleId ? { ...g, _pending: false, _error: e?.message || 'Upscale failed' } : g
+      ));
+    }
+  }, [apiKey, onHistoryAdd, setGalleryResults]);
 
   // Non-blocking generation: inserts placeholders, resolves them async, button stays enabled
   const handleGenerate = useCallback(async () => {
@@ -1415,10 +1505,23 @@ export default function GenerationSubTab({ apiKey, onHistoryAdd, onSendToContinu
           // Persist full-res 8K blob directly to its own IndexedDB key & keep only ~35KB thumb in React RAM
           const itemId = `${batchId}-${i}`;
           await saveGalleryFullImage(itemId, r.image);
-          const thumb = await createThumbnail(r.image.base64, r.image.mimeType);
+          const effectiveMode = genArgs.outputMode || 'standard';
+          const preserveAlpha = effectiveMode === 'transparent' || effectiveMode === 'layers';
+          const thumb = await createThumbnail(r.image.base64, r.image.mimeType, 640, 0.82, preserveAlpha);
           setGalleryResults(prev => prev.map(item =>
             item.id === itemId
-              ? { ...item, thumb, _hasBlob: true, mimeType: r.image.mimeType, text: r.text, apiPayload: r.apiPayload, _pending: false }
+              ? {
+                  ...item,
+                  thumb,
+                  _hasBlob: true,
+                  mimeType: r.image.mimeType,
+                  outputMode: effectiveMode,
+                  svg: r.svg || null,
+                  layers: r.layers || null,
+                  text: r.text,
+                  apiPayload: r.apiPayload,
+                  _pending: false,
+                }
               : item
           ));
           onHistoryAdd?.({ subTab: 'generation', model: MODELS[modelKey]?.label || modelKey || 'Banana Fast', prompt: currentPrompt, result: r });
@@ -1473,6 +1576,119 @@ export default function GenerationSubTab({ apiKey, onHistoryAdd, onSendToContinu
         />
       )}
 
+      {/* ── Multi-Layer Inspector Modal (Nano Banana 3 Split Layers) ───── */}
+      {layerInspectItem && Array.isArray(layerInspectItem.layers) && (
+        <div
+          className="gem-modal-overlay"
+          onClick={() => setLayerInspectItem(null)}
+        >
+          <div
+            className="gem-modal ff-surface !max-w-4xl w-full p-5 rounded-[24px] flex flex-col gap-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-[15px] font-semibold" style={{ color: 'var(--fg)' }}>
+                  Split RGBA Layers ({layerInspectItem.layers.length})
+                </h3>
+                <p className="text-[11.5px] line-clamp-1 mt-0.5" style={{ color: 'var(--fg-faint)' }}>
+                  {layerInspectItem.prompt}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => downloadLayersZip(layerInspectItem.layers, `layers_${layerInspectItem.id.slice(0, 8)}`)}
+                  className="ff-btn ff-btn-standalone ff-btn-primary ff-btn-sm"
+                >
+                  <Download size={13} />
+                  <span>Download ZIP</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLayerInspectItem(null)}
+                  className="ff-btn ff-btn-standalone ff-btn-secondary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center"
+                  aria-label="Close"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+              {/* Live Composited Preview Stack */}
+              <div
+                className="md:col-span-2 relative rounded-2xl overflow-hidden gem-checkerboard flex items-center justify-center min-h-[300px]"
+                style={{ border: '1px solid var(--edge-strong)' }}
+              >
+                {layerInspectItem.layers.map((layer, idx) => {
+                  if (hiddenLayerIdxs.has(idx)) return null;
+                  return (
+                    <img
+                      key={idx}
+                      src={imageToDataUrl(layer.base64, layer.mimeType)}
+                      alt={layer.label || `Layer ${idx}`}
+                      className={idx === 0 ? 'w-full max-h-[60vh] object-contain block' : 'absolute inset-0 w-full h-full object-contain pointer-events-none'}
+                    />
+                  );
+                })}
+              </div>
+
+              {/* Layer Toggle & Individual Download List */}
+              <div className="flex flex-col gap-2 max-h-[60vh] overflow-y-auto pr-1">
+                {layerInspectItem.layers.map((layer, idx) => {
+                  const isHidden = hiddenLayerIdxs.has(idx);
+                  return (
+                    <div
+                      key={idx}
+                      className="flex items-center gap-2.5 p-2 rounded-xl"
+                      style={{ background: 'var(--ground)', border: '1px solid var(--edge)', opacity: isHidden ? 0.5 : 1 }}
+                    >
+                      <div className="w-11 h-11 rounded-lg overflow-hidden gem-checkerboard shrink-0" style={{ border: '1px solid var(--edge)' }}>
+                        <img
+                          src={imageToDataUrl(layer.base64, layer.mimeType)}
+                          alt=""
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-[12px] font-medium truncate" style={{ color: 'var(--fg)' }}>
+                          {layer.label || `Layer ${idx}`}
+                        </div>
+                        <div className="text-[10px] font-mono uppercase" style={{ color: 'var(--fg-faint)' }}>
+                          RGBA PNG
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setHiddenLayerIdxs((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(idx)) next.delete(idx);
+                          else next.add(idx);
+                          return next;
+                        })}
+                        className="ff-btn ff-btn-standalone ff-btn-secondary !w-7 !h-7 !p-0 rounded-full flex items-center justify-center shrink-0"
+                        title={isHidden ? 'Show layer' : 'Hide layer'}
+                      >
+                        {isHidden ? <EyeOff size={12} /> : <Eye size={12} />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => downloadImage(layer.base64, layer.mimeType, `layer_${idx}_${layerInspectItem.id.slice(0, 6)}.png`)}
+                        className="ff-btn ff-btn-standalone ff-btn-secondary !w-7 !h-7 !p-0 rounded-full flex items-center justify-center shrink-0"
+                        title="Download layer PNG"
+                      >
+                        <Download size={12} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── Left Controls Column (Draggable Cards) ────────────────────── */}
       <div className="studio-controls space-y-4">
         <ErrorBanner error={error} onDismiss={() => setError('')} />
@@ -1514,6 +1730,8 @@ export default function GenerationSubTab({ apiKey, onHistoryAdd, onSendToContinu
                   setModelKey={setModelKey}
                   thinkingLevel={thinkingLevel}
                   setThinkingLevel={setThinkingLevel}
+                  outputMode={outputMode}
+                  setOutputMode={setOutputMode}
                   aspectRatio={aspectRatio}
                   setAspectRatio={setAspectRatio}
                   imageCount={imageCount}
@@ -1663,6 +1881,8 @@ export default function GenerationSubTab({ apiKey, onHistoryAdd, onSendToContinu
               openPreviewList={openPreviewList}
               setGeneralRefs={setGeneralRefs}
               onSendToContinueScene={onSendToContinueScene}
+              onUpscaleItem={handleUpscaleItem}
+              onInspectLayers={handleInspectLayers}
               apiKey={apiKey}
               buildGenArgs={buildGenArgs}
             />
