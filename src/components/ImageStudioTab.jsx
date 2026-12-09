@@ -7,6 +7,7 @@ const ContinueSceneSubTab = lazy(() => import('./studio/ContinueSceneSubTab'));
 const RestyleSubTab = lazy(() => import('./studio/RestyleSubTab'));
 const CharacterBuilderSubTab = lazy(() => import('./studio/CharacterBuilderSubTab'));
 const StitcherSubTab = lazy(() => import('./studio/StitcherSubTab'));
+const StageSubTab = lazy(() => import('./studio/StageSubTab'));
 const RelightSubTab = lazy(() => import('./studio/RelightSubTab'));
 const HistorySubTab = lazy(() => import('./studio/HistorySubTab'));
 
@@ -130,6 +131,13 @@ export default function ImageStudioTab({
                 loadProjectId={stitcherProjectId}
                 onProjectLoaded={() => setStitcherProjectId(null)}
               />
+            </Suspense>
+          </div>
+        )}
+        {visited.has('stage') && (
+          <div className={activeSubTab === 'stage' ? 'flex flex-col flex-1 min-h-0' : 'hidden'}>
+            <Suspense fallback={null}>
+              <StageSubTab apiKey={apiKey} onHistoryAdd={addToHistory} />
             </Suspense>
           </div>
         )}
