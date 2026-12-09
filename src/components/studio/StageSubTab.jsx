@@ -351,7 +351,8 @@ export default function StageSubTab({ apiKey, onHistoryAdd }) {
   const [splitHint, setSplitHint] = usePersistedState('stage_splitHint', '');
   const [harmonizeNote, setHarmonizeNote] = usePersistedState('stage_harmNote', '');
   const [fidelity, setFidelity] = usePersistedState('stage_fidelity', 'strict'); // 'strict' | 'natural'
-  const [resolution, setResolution] = usePersistedState('stage_res', '2K');
+  const [resolutionRaw, setResolution] = usePersistedState('stage_res', '2K');
+  const resolution = resolutionRaw === '8K' ? '4K' : resolutionRaw;
   const [thinkingLevel, setThinkingLevel] = usePersistedState('stage_thinking', 'high');
 
   const [selectedId, setSelectedId] = useState(null);
@@ -653,7 +654,7 @@ ${fidelityInstruction}${harmonizeNote.trim() ? `\n\nAdditional direction: ${harm
             <span className="block text-[10.5px] uppercase font-semibold mb-1.5 tracking-wider" style={{ color: 'var(--fg-faint)', fontFamily: 'var(--font-mono)' }}>
               Resolution (NB3)
             </span>
-            <StudioResolutionPicker value={resolution} onChange={setResolution} allow8K />
+            <StudioResolutionPicker value={resolution} onChange={setResolution} />
           </div>
 
           <StudioPrimaryButton

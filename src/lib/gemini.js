@@ -181,7 +181,15 @@ async function callInteractionsAPI(apiKey, body) {
       }
       throw new Error(errMsg);
     }
-    return res.json();
+    const rawText = await res.text();
+    if (!rawText) {
+      throw new Error('Empty response from Interactions API — try 2K or 4K for multi-layer outputs.');
+    }
+    try {
+      return JSON.parse(rawText);
+    } catch {
+      throw new Error('Response was truncated by the API (payload too large) — try 2K or 4K for multi-layer outputs.');
+    }
   });
 }
 
@@ -429,6 +437,10 @@ export async function generateImage(apiKey, { modelId, prompt, styleGuideKey, cu
       ? String(advancedConfig.thinkingConfig.thinkingLevel).toLowerCase()
       : 'medium';
 
+    // Multi-layer responses (3-6 full-canvas PNGs in one JSON payload) exceed Google's HTTP response
+    // size limit at 8K (~200MB+), so clamp layers mode to 4K max.
+    const effectiveSize = (outputMode === 'layers' && imgCfg.imageSize === '8K') ? '4K' : imgCfg.imageSize;
+
     const interactionBody = {
       model: 'gemini-nano-banana-3',
       input: interactionInput,
@@ -439,7 +451,7 @@ export async function generateImage(apiKey, { modelId, prompt, styleGuideKey, cu
       response_format: {
         type: 'image',
         aspect_ratio: imgCfg.aspectRatio,
-        image_size: imgCfg.imageSize,
+        image_size: effectiveSize,
         ...(outputMode === 'transparent'
           ? { background: 'transparent', mime_type: 'image/png' }
           : outputMode === 'layers'

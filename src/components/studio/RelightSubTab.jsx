@@ -569,7 +569,8 @@ function ParamSlider({ label, value, min, max, step = 0.01, onChange, display })
 export default function RelightSubTab({ apiKey, onHistoryAdd }) {
   const [sourceImage, setSourceImage] = usePersistedImage('relight_source');
   const [maps, setMaps] = usePersistedLargeState('relight_maps', null);
-  const [resolution, setResolution] = usePersistedState('relight_res', '2K');
+  const [resolutionRaw, setResolution] = usePersistedState('relight_res', '2K');
+  const resolution = resolutionRaw === '8K' ? '4K' : resolutionRaw;
   const [thinkingLevel, setThinkingLevel] = usePersistedState('relight_thinking', 'high');
 
   const [extracting, setExtracting] = useState(false);
@@ -769,7 +770,6 @@ export default function RelightSubTab({ apiKey, onHistoryAdd }) {
             <StudioResolutionPicker
               value={resolution}
               onChange={setResolution}
-              allow8K
             />
           </div>
 
