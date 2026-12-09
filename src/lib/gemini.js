@@ -21,14 +21,18 @@ function getModelId(modelKey) {
   return MODELS[modelKey]?.id || MODELS.standard.id;
 }
 
-// Build imageConfig — ALWAYS include aspectRatio, add imageSize for pro/banana2
-// Matches stable build's getImageConfig exactly
+// Build imageConfig — ALWAYS include aspectRatio; only include imageSize on models that support 1K/2K/4K/8K
 function getImageConfig(modelId, aspectRatio, resolution) {
   const config = {
     aspectRatio: (!aspectRatio || aspectRatio === 'auto') ? '16:9' : aspectRatio,
   };
+  const resolved = resolveImageModelId(modelId);
+  // Fast (gemini-2.5-flash-image) and Lite (gemini-3.1-flash-lite-image) do not support 2K/4K/8K imageSize
+  if (resolved === 'gemini-2.5-flash-image' || resolved === 'gemini-3.1-flash-lite-image') {
+    return config;
+  }
   let targetRes = (resolution && resolution !== 'auto') ? String(resolution).toUpperCase() : '2K';
-  if (targetRes === '8K' && modelId !== 'gemini-nano-banana-3' && modelId !== 'banana3') {
+  if (targetRes === '8K' && resolved !== 'gemini-nano-banana-3') {
     targetRes = '4K';
   }
   config.imageSize = targetRes;

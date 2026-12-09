@@ -471,7 +471,8 @@ func (a *App) callGeminiImageWithOpts(apiKey string, opts geminiGenOpts) (*gemin
 	if opts.AspectRatio != "" && opts.AspectRatio != "auto" {
 		imgCfg["aspectRatio"] = opts.AspectRatio
 	}
-	if opts.Resolution != "" && opts.Resolution != "auto" {
+	if opts.Resolution != "" && opts.Resolution != "auto" &&
+		modelID != "gemini-2.5-flash-image" && modelID != "gemini-3.1-flash-lite-image" {
 		imgCfg["imageSize"] = strings.ToUpper(opts.Resolution)
 	}
 	if len(imgCfg) > 0 {
