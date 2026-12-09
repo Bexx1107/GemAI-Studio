@@ -398,10 +398,12 @@ export function ImageUpload({ label, image, onImageChange, onClear, compact = fa
           />
           <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
             <button 
+              type="button"
               onClick={onClear} 
-              className="btn-danger px-2.5 py-1 text-[11px] gap-1"
+              className="ff-btn ff-btn-standalone ff-btn-danger ff-btn-sm inline-flex items-center justify-center gap-1.5"
             >
-              <X size={12} /> Remove
+              <X size={12} />
+              <span>Remove</span>
             </button>
           </div>
         </div>
