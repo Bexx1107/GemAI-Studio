@@ -1044,12 +1044,12 @@ const CanvasGallery = memo(function CanvasGallery({
                 {item.prompt}
               </p>
 
-              {/* Card Action Bar (standalone buttons — avoids 15 simultaneous SVG Gaussian blur compositor layers) */}
+              {/* Card Action Bar (compact responsive sizing so all 6 icons fit cleanly even in 5-6 columns) */}
               <div
-                className="flex items-center justify-between gap-2 pt-0.5 px-0.5 min-w-0"
+                className={`flex items-center justify-between flex-wrap ${galleryColumns >= 4 ? 'gap-1' : 'gap-1.5'} pt-0.5 px-0.5 min-w-0`}
                 onClick={e => e.stopPropagation()}
               >
-                <div className="flex items-center gap-2 shrink-0">
+                <div className={`flex items-center flex-wrap ${galleryColumns >= 4 ? 'gap-1' : 'gap-1.5'} min-w-0`}>
                   <button
                     type="button"
                     onClick={async (e) => {
@@ -1066,11 +1066,11 @@ const CanvasGallery = memo(function CanvasGallery({
                         }
                       ]);
                     }}
-                    className="ff-btn ff-btn-standalone ff-btn-secondary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center shrink-0"
+                    className={`ff-btn ff-btn-standalone ff-btn-secondary ${galleryColumns >= 4 ? '!w-6 !h-6' : '!w-7 !h-7'} !p-0 rounded-full flex items-center justify-center shrink-0`}
                     title="Add to reference images"
                     aria-label="Add to reference images"
                   >
-                    <ImagePlus size={13} />
+                    <ImagePlus size={galleryColumns >= 4 ? 11 : 12} />
                   </button>
                   {onSendToContinueScene && (
                     <button
@@ -1080,33 +1080,33 @@ const CanvasGallery = memo(function CanvasGallery({
                         const full = await getGalleryFullImage(item.id, item.image) || displayImg;
                         if (full?.base64) onSendToContinueScene(full);
                       }}
-                      className="ff-btn ff-btn-standalone ff-btn-secondary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center shrink-0"
+                      className={`ff-btn ff-btn-standalone ff-btn-secondary ${galleryColumns >= 4 ? '!w-6 !h-6' : '!w-7 !h-7'} !p-0 rounded-full flex items-center justify-center shrink-0`}
                       title="Send to Continue Scene"
                       aria-label="Send to Continue Scene"
                     >
-                      <FastForward size={13} />
+                      <FastForward size={galleryColumns >= 4 ? 11 : 12} />
                     </button>
                   )}
                   {layerCount > 1 && onInspectLayers && (
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); onInspectLayers(item); }}
-                      className="ff-btn ff-btn-standalone ff-btn-secondary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center shrink-0"
+                      className={`ff-btn ff-btn-standalone ff-btn-secondary ${galleryColumns >= 4 ? '!w-6 !h-6' : '!w-7 !h-7'} !p-0 rounded-full flex items-center justify-center shrink-0`}
                       title={`Inspect ${layerCount} RGBA layers`}
                       aria-label={`Inspect ${layerCount} RGBA layers`}
                     >
-                      <Layers size={13} />
+                      <Layers size={galleryColumns >= 4 ? 11 : 12} />
                     </button>
                   )}
                   {!isSvg && apiKey && onUpscaleItem && (
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); onUpscaleItem(item); }}
-                      className="ff-btn ff-btn-standalone ff-btn-secondary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center shrink-0"
+                      className={`ff-btn ff-btn-standalone ff-btn-secondary ${galleryColumns >= 4 ? '!w-6 !h-6' : '!w-7 !h-7'} !p-0 rounded-full flex items-center justify-center shrink-0`}
                       title="Upscale to 4K (Nano Banana 3)"
                       aria-label="Upscale to 4K"
                     >
-                      <ArrowUpRight size={13} />
+                      <ArrowUpRight size={galleryColumns >= 4 ? 11 : 12} />
                     </button>
                   )}
                   <PayloadViewer payload={item.apiPayload} compact trigger="icon" />
@@ -1130,12 +1130,12 @@ const CanvasGallery = memo(function CanvasGallery({
                   className={
                     showSaveLabel
                       ? 'ff-btn ff-btn-standalone ff-btn-primary ff-btn-sm !h-8 !px-3.5 shrink-0'
-                      : 'ff-btn ff-btn-standalone ff-btn-primary !w-8 !h-8 !p-0 rounded-full flex items-center justify-center shrink-0'
+                      : `ff-btn ff-btn-standalone ff-btn-primary ${galleryColumns >= 4 ? '!w-6 !h-6' : '!w-7 !h-7'} !p-0 rounded-full flex items-center justify-center shrink-0`
                   }
                   title={layerCount > 1 ? 'Download all layers (.zip)' : isSvg ? 'Download editable SVG' : 'Download image'}
                   aria-label={layerCount > 1 ? 'Download all layers' : isSvg ? 'Download SVG' : 'Download image'}
                 >
-                  <Download size={13} />
+                  <Download size={galleryColumns >= 4 ? 11 : 12} />
                   {showSaveLabel && <span>{layerCount > 1 ? 'ZIP' : isSvg ? 'SVG' : 'Save'}</span>}
                 </button>
               </div>
