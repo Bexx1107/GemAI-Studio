@@ -1,11 +1,11 @@
 const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/vendor-jszip-pLvUkIGo.js","assets/rolldown-runtime-C_36Fl_j.js"])))=>i.map(i=>d[i]);
-import{r as e}from"./rolldown-runtime-C_36Fl_j.js";import{B as t,J as n,b as r,dt as i,o as a}from"./vendor-icons-BKemzXgg.js";import{$ as o,Y as s,Z as c,_ as l,a as u,c as d,h as f,m as p,tt as m,y as h}from"./Shared-BwDP_FZV.js";import{d as g,f as _,h as v,m as y,o as b}from"./index-DzhBHy0w.js";import{t as x}from"./vendor-react-B-o0hN1k.js";var S=i(),C=x(),w=`Do NOT combine these into a grid, collage, or contact sheet. Output 6 separate, full-canvas, pixel-aligned PNG image outputs (one individual full-resolution image per pass) matching the exact 3D geometry, subjects, perspective, textures, and pixel coordinates of the attached image for 3D camera projection and physically-based relighting:
+import{r as e}from"./rolldown-runtime-C_36Fl_j.js";import{B as t,J as n,b as r,dt as i,o as a}from"./vendor-icons-BKemzXgg.js";import{$ as o,Y as s,Z as c,_ as l,a as u,c as d,h as f,m as p,tt as m,y as h}from"./Shared-BwDP_FZV.js";import{d as g,f as _,h as v,m as y,o as b}from"./index-oMeaBWuf.js";import{t as x}from"./vendor-react-B-o0hN1k.js";var S=i(),C=x(),w=`Do NOT combine these into a grid, collage, or contact sheet. Output 6 separate, full-canvas, pixel-aligned PNG image outputs (one individual full-resolution image per pass) matching the exact 3D geometry, subjects, perspective, textures, and pixel coordinates of the attached image for 3D camera projection and physically-based relighting:
 - Layer 0 (Albedo / Base Color): Flat unlit diffuse color pass with completely even neutral illumination, zero directional shadows, and zero specular highlights, preserving the exact true surface colors and textures of every object and material.
 - Layer 1 (Z-Depth Map): Smooth 16-bit grayscale depth map where the surfaces closest to the camera are bright white, fading continuously and accurately with distance to dark black at the farthest background.
 - Layer 2 (Normal Map): Camera-space RGB Normal map in standard purple-cyan-green tangent/camera normal encoding (neutral flat facing camera = #8080FF) capturing both macro 3D form and fine micro surface relief and texture.
 - Layer 3 (Roughness Map): Grayscale PBR roughness map where glossy, wet, glass, liquid, polished metal, or shiny painted surfaces are dark/black and matte diffuse surfaces (dry skin, fabric, brick, concrete, foliage, paper) are light gray to white.
 - Layer 4 (Ambient Occlusion): Grayscale AO pass showing soft contact and crevice shadows in folds, corners, under overhangs, and tight geometric cavities on a neutral bright diffuse base.
-- Layer 5 (Subsurface / Translucency Mask): Grayscale mask isolating translucent or light-scattering materials (skin, ears, leaves, wax, frosted glass, thin fabric, or glowing emissive surfaces) in white while opaque matte surfaces and dark background are black.`,T=[{key:`albedo`,label:`Albedo`,idx:0},{key:`depth`,label:`Depth`,idx:1},{key:`normal`,label:`Normal`,idx:2},{key:`roughness`,label:`Roughness`,idx:3},{key:`ao`,label:`AO`,idx:4},{key:`sss`,label:`SSS`,idx:5}],E=[{name:`Studio Key`,keyLight:{x:.28,y:.26,z:.55,color:`#fff4e6`,intensity:2.2,radius:1.4},fillLight:{enabled:!0,x:.82,y:.68,z:.45,color:`#8ab8ff`,intensity:.75,radius:1.8},ambient:.22,aoStrength:.65,shadowStrength:.55,sssStrength:.35,specBoost:1.15,exposure:1.05},{name:`Golden Hour`,keyLight:{x:.14,y:.34,z:.38,color:`#ff9a3c`,intensity:2.7,radius:1.5},fillLight:{enabled:!0,x:.86,y:.22,z:.65,color:`#4d7cff`,intensity:.65,radius:2},ambient:.16,aoStrength:.75,shadowStrength:.72,sssStrength:.62,specBoost:1.25,exposure:1.05},{name:`Cyber Neon`,keyLight:{x:.18,y:.42,z:.42,color:`#00e5ff`,intensity:2.6,radius:1.35},fillLight:{enabled:!0,x:.84,y:.36,z:.42,color:`#ff2a85`,intensity:2.3,radius:1.35},ambient:.08,aoStrength:.8,shadowStrength:.68,sssStrength:.45,specBoost:1.6,exposure:1.08},{name:`Noir Rim`,keyLight:{x:.86,y:.22,z:.24,color:`#eef4ff`,intensity:3.1,radius:1.15},fillLight:{enabled:!1,x:.2,y:.7,z:.5,color:`#3b4a6b`,intensity:.25,radius:1.6},ambient:.06,aoStrength:.85,shadowStrength:.85,sssStrength:.25,specBoost:1.5,exposure:1.05},{name:`Candlelight`,keyLight:{x:.46,y:.78,z:.32,color:`#ff7b29`,intensity:2.8,radius:1.05},fillLight:{enabled:!0,x:.5,y:.15,z:.6,color:`#2b3c66`,intensity:.35,radius:2},ambient:.09,aoStrength:.8,shadowStrength:.75,sssStrength:.7,specBoost:1.2,exposure:1.02}],D=`#version 300 es
+- Layer 5 (Subsurface / Translucency Mask): Grayscale mask isolating translucent or light-scattering materials (skin, ears, leaves, wax, frosted glass, thin fabric, or glowing emissive surfaces) in white while opaque matte surfaces and dark background are black.`,T=[{key:`albedo`,label:`Albedo`,idx:0},{key:`depth`,label:`Depth`,idx:1},{key:`normal`,label:`Normal`,idx:2},{key:`roughness`,label:`Roughness`,idx:3},{key:`ao`,label:`AO`,idx:4},{key:`sss`,label:`SSS`,idx:5}],E=[{name:`Studio Key`,keyLight:{x:.28,y:.26,z:.55,color:`#fff4e6`,intensity:2.2,radius:1.4},fillLight:{enabled:!0,x:.82,y:.68,z:.45,color:`#8ab8ff`,intensity:.75,radius:1.8},ambient:.22,aoStrength:.65,shadowStrength:0,sssStrength:.35,specBoost:0,exposure:1.05},{name:`Golden Hour`,keyLight:{x:.14,y:.34,z:.38,color:`#ff9a3c`,intensity:2.7,radius:1.5},fillLight:{enabled:!0,x:.86,y:.22,z:.65,color:`#4d7cff`,intensity:.65,radius:2},ambient:.16,aoStrength:.75,shadowStrength:0,sssStrength:.55,specBoost:.15,exposure:1.05},{name:`Cyber Neon`,keyLight:{x:.18,y:.42,z:.42,color:`#00e5ff`,intensity:2.6,radius:1.35},fillLight:{enabled:!0,x:.84,y:.36,z:.42,color:`#ff2a85`,intensity:2.3,radius:1.35},ambient:.08,aoStrength:.8,shadowStrength:0,sssStrength:.45,specBoost:.35,exposure:1.08},{name:`Noir Rim`,keyLight:{x:.86,y:.22,z:.24,color:`#eef4ff`,intensity:3.1,radius:1.15},fillLight:{enabled:!1,x:.2,y:.7,z:.5,color:`#3b4a6b`,intensity:.25,radius:1.6},ambient:.06,aoStrength:.85,shadowStrength:0,sssStrength:.25,specBoost:.2,exposure:1.05},{name:`Candlelight`,keyLight:{x:.46,y:.78,z:.32,color:`#ff7b29`,intensity:2.8,radius:1.05},fillLight:{enabled:!0,x:.5,y:.15,z:.6,color:`#2b3c66`,intensity:.35,radius:2},ambient:.09,aoStrength:.8,shadowStrength:0,sssStrength:.65,specBoost:.1,exposure:1.02}],D=`#version 300 es
 in vec2 a_pos;
 out vec2 v_uv;
 void main() {
@@ -59,11 +59,13 @@ float G_SchlickGGX(float NdotV, float r) {
 }
 
 float computeSoftShadow(vec2 uv, float depth0, vec3 lightPos) {
-  if (u_shadowStrength <= 0.01) return 1.0;
+  // Never cast shadows onto far-infinity sky / background pixels (depth near 0)
+  float receiverMask = smoothstep(0.05, 0.16, depth0);
+  if (u_shadowStrength <= 0.01 || receiverMask <= 0.01) return 1.0;
   vec3 startP = vec3(uv, depth0 * u_depthScale);
   vec3 dir = lightPos - startP;
   float dist = length(dir);
-  vec3 stepVec = (dir / max(dist, 0.001)) * 0.018;
+  vec3 stepVec = (dir / max(dist, 0.001)) * 0.014;
   float occ = 0.0;
   vec3 p = startP;
   for (int i = 1; i <= 14; i++) {
@@ -71,11 +73,12 @@ float computeSoftShadow(vec2 uv, float depth0, vec3 lightPos) {
     if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.2) break;
     float sampleD = texture(u_depth, p.xy).r * u_depthScale;
     float delta = sampleD - p.z;
-    if (delta > 0.008 && delta < 0.22) {
-      occ = max(occ, smoothstep(0.008, 0.055, delta) * (1.0 - float(i) / 16.0));
+    // Only cast self-shadow onto nearby geometry (tight thickness bound prevents foreground-to-sky ghosts)
+    if (delta > 0.008 && delta < 0.11) {
+      occ = max(occ, smoothstep(0.008, 0.045, delta) * (1.0 - float(i) / 16.0));
     }
   }
-  return 1.0 - occ * u_shadowStrength;
+  return 1.0 - occ * u_shadowStrength * receiverMask;
 }
 
 vec3 evalLight(

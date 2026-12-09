@@ -33,31 +33,31 @@ const LIGHT_PRESETS = [
     name: 'Studio Key',
     keyLight: { x: 0.28, y: 0.26, z: 0.55, color: '#fff4e6', intensity: 2.2, radius: 1.4 },
     fillLight: { enabled: true, x: 0.82, y: 0.68, z: 0.45, color: '#8ab8ff', intensity: 0.75, radius: 1.8 },
-    ambient: 0.22, aoStrength: 0.65, shadowStrength: 0.55, sssStrength: 0.35, specBoost: 1.15, exposure: 1.05,
+    ambient: 0.22, aoStrength: 0.65, shadowStrength: 0.0, sssStrength: 0.35, specBoost: 0.0, exposure: 1.05,
   },
   {
     name: 'Golden Hour',
     keyLight: { x: 0.14, y: 0.34, z: 0.38, color: '#ff9a3c', intensity: 2.7, radius: 1.5 },
     fillLight: { enabled: true, x: 0.86, y: 0.22, z: 0.65, color: '#4d7cff', intensity: 0.65, radius: 2.0 },
-    ambient: 0.16, aoStrength: 0.75, shadowStrength: 0.72, sssStrength: 0.62, specBoost: 1.25, exposure: 1.05,
+    ambient: 0.16, aoStrength: 0.75, shadowStrength: 0.0, sssStrength: 0.55, specBoost: 0.15, exposure: 1.05,
   },
   {
     name: 'Cyber Neon',
     keyLight: { x: 0.18, y: 0.42, z: 0.42, color: '#00e5ff', intensity: 2.6, radius: 1.35 },
     fillLight: { enabled: true, x: 0.84, y: 0.36, z: 0.42, color: '#ff2a85', intensity: 2.3, radius: 1.35 },
-    ambient: 0.08, aoStrength: 0.8, shadowStrength: 0.68, sssStrength: 0.45, specBoost: 1.6, exposure: 1.08,
+    ambient: 0.08, aoStrength: 0.8, shadowStrength: 0.0, sssStrength: 0.45, specBoost: 0.35, exposure: 1.08,
   },
   {
     name: 'Noir Rim',
     keyLight: { x: 0.86, y: 0.22, z: 0.24, color: '#eef4ff', intensity: 3.1, radius: 1.15 },
     fillLight: { enabled: false, x: 0.2, y: 0.7, z: 0.5, color: '#3b4a6b', intensity: 0.25, radius: 1.6 },
-    ambient: 0.06, aoStrength: 0.85, shadowStrength: 0.85, sssStrength: 0.25, specBoost: 1.5, exposure: 1.05,
+    ambient: 0.06, aoStrength: 0.85, shadowStrength: 0.0, sssStrength: 0.25, specBoost: 0.2, exposure: 1.05,
   },
   {
     name: 'Candlelight',
     keyLight: { x: 0.46, y: 0.78, z: 0.32, color: '#ff7b29', intensity: 2.8, radius: 1.05 },
     fillLight: { enabled: true, x: 0.5, y: 0.15, z: 0.6, color: '#2b3c66', intensity: 0.35, radius: 2.0 },
-    ambient: 0.09, aoStrength: 0.8, shadowStrength: 0.75, sssStrength: 0.7, specBoost: 1.2, exposure: 1.02,
+    ambient: 0.09, aoStrength: 0.8, shadowStrength: 0.0, sssStrength: 0.65, specBoost: 0.1, exposure: 1.02,
   },
 ];
 
@@ -118,11 +118,13 @@ float G_SchlickGGX(float NdotV, float r) {
 }
 
 float computeSoftShadow(vec2 uv, float depth0, vec3 lightPos) {
-  if (u_shadowStrength <= 0.01) return 1.0;
+  // Never cast shadows onto far-infinity sky / background pixels (depth near 0)
+  float receiverMask = smoothstep(0.05, 0.16, depth0);
+  if (u_shadowStrength <= 0.01 || receiverMask <= 0.01) return 1.0;
   vec3 startP = vec3(uv, depth0 * u_depthScale);
   vec3 dir = lightPos - startP;
   float dist = length(dir);
-  vec3 stepVec = (dir / max(dist, 0.001)) * 0.018;
+  vec3 stepVec = (dir / max(dist, 0.001)) * 0.014;
   float occ = 0.0;
   vec3 p = startP;
   for (int i = 1; i <= 14; i++) {
@@ -130,11 +132,12 @@ float computeSoftShadow(vec2 uv, float depth0, vec3 lightPos) {
     if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.2) break;
     float sampleD = texture(u_depth, p.xy).r * u_depthScale;
     float delta = sampleD - p.z;
-    if (delta > 0.008 && delta < 0.22) {
-      occ = max(occ, smoothstep(0.008, 0.055, delta) * (1.0 - float(i) / 16.0));
+    // Only cast self-shadow onto nearby geometry (tight thickness bound prevents foreground-to-sky ghosts)
+    if (delta > 0.008 && delta < 0.11) {
+      occ = max(occ, smoothstep(0.008, 0.045, delta) * (1.0 - float(i) / 16.0));
     }
   }
-  return 1.0 - occ * u_shadowStrength;
+  return 1.0 - occ * u_shadowStrength * receiverMask;
 }
 
 vec3 evalLight(
