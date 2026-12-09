@@ -1,6 +1,48 @@
 // Image utility functions
 
-export function resizeImage(file, maxSize = 2048) {
+export async function resizeImage(file, maxSize = 2048, maxBase64Chars = 6 * 1024 * 1024) {
+  const encodeCanvas = (canvas, preferPng) => {
+    if (preferPng) {
+      const pngUrl = canvas.toDataURL('image/png');
+      const pngB64 = pngUrl.split(',')[1];
+      if (pngB64.length <= maxBase64Chars) {
+        return { base64: pngB64, mimeType: 'image/png' };
+      }
+      // Large PNG (e.g. 20-40MB 8K): preserve alpha via high-quality WebP
+      const webpUrl = canvas.toDataURL('image/webp', 0.92);
+      if (webpUrl.startsWith('data:image/webp')) {
+        return { base64: webpUrl.split(',')[1], mimeType: 'image/webp' };
+      }
+    }
+    const jpgUrl = canvas.toDataURL('image/jpeg', 0.92);
+    return { base64: jpgUrl.split(',')[1], mimeType: 'image/jpeg' };
+  };
+
+  const preferPng = (file.type || '').includes('png') || (file.type || '').includes('webp');
+
+  // Fast off-main-thread path for huge 4K/8K files using createImageBitmap
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const probe = await createImageBitmap(file);
+      let { width, height } = probe;
+      if (width > maxSize || height > maxSize) {
+        const ratio = Math.min(maxSize / width, maxSize / height);
+        width = Math.max(1, Math.round(width * ratio));
+        height = Math.max(1, Math.round(height * ratio));
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(probe, 0, 0, width, height);
+      probe.close();
+      const encoded = encodeCanvas(canvas, preferPng);
+      return { ...encoded, width, height };
+    } catch {
+      // Fallback to FileReader + Image below
+    }
+  }
+
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Failed to read file'));
@@ -12,15 +54,15 @@ export function resizeImage(file, maxSize = 2048) {
         let { width, height } = img;
         if (width > maxSize || height > maxSize) {
           const ratio = Math.min(maxSize / width, maxSize / height);
-          width = Math.round(width * ratio);
-          height = Math.round(height * ratio);
+          width = Math.max(1, Math.round(width * ratio));
+          height = Math.max(1, Math.round(height * ratio));
         }
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, width, height);
-        const base64 = canvas.toDataURL('image/png').split(',')[1];
-        resolve({ base64, mimeType: 'image/png', width, height });
+        const encoded = encodeCanvas(canvas, preferPng);
+        resolve({ ...encoded, width, height });
       };
       img.src = e.target.result;
     };

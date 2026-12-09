@@ -701,8 +701,8 @@ export default function RelightSubTab({ apiKey, onHistoryAdd }) {
 
           <ImageUpload
             image={sourceImage}
-            onUpload={setSourceImage}
-            onRemove={() => setSourceImage(null)}
+            onImageChange={setSourceImage}
+            onClear={() => setSourceImage(null)}
             label="Drop any image to extract 6 PBR relighting maps"
           />
 

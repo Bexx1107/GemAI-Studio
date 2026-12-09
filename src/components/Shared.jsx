@@ -442,7 +442,7 @@ export function ImageUpload({ label, image, onImageChange, onClear, compact = fa
         <span className="text-[12px] font-medium" style={{ color: 'var(--fg)' }}>
           {loading ? 'Processing...' : (multiple ? 'Drop reference images' : 'Drop reference image')}
         </span>
-        <span className="text-[10px] mt-0.5" style={{ color: 'var(--fg-faint)' }}>PNG, JPG, WEBP up to 10MB</span>
+        <span className="text-[10px] mt-0.5" style={{ color: 'var(--fg-faint)' }}>PNG, JPG, WEBP · Auto-resized if large</span>
         <input ref={inputRef} type="file" accept="image/*" multiple={multiple} className="hidden" onChange={handleInputChange} />
       </div>
     </div>
