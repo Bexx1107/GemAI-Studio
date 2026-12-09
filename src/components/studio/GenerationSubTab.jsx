@@ -131,7 +131,7 @@ const VisualReferencesDrawer = memo(function VisualReferencesDrawer({
           {/* Sub-tab Navigation (Ferrofluid Pool) */}
           <div
             data-ff-pool="tight"
-            className="grid grid-cols-6 gap-0.5 p-1 rounded-2xl overflow-hidden ref-tabs-container"
+            className="flex items-center gap-0.5 p-1 rounded-2xl overflow-hidden ref-tabs-container"
             style={{ background: 'var(--ground)', border: '1px solid var(--edge)' }}
           >
             {[
@@ -149,7 +149,7 @@ const VisualReferencesDrawer = memo(function VisualReferencesDrawer({
                   type="button"
                   data-ff-drop
                   onClick={() => setActiveTab(tab.id)}
-                  className={`gem-seg-btn !h-7 !px-1 !gap-1 !text-[10.5px] ${isActive ? 'is-active' : 'ff-btn-ghost'}`}
+                  className={`gem-seg-btn flex-1 whitespace-nowrap !h-7 !px-2 !gap-1 !text-[10.5px] ${isActive ? 'is-active' : 'ff-btn-ghost'}`}
                 >
                   <span>{tab.label}</span>
                   {tab.activeDot && (
@@ -1595,11 +1595,11 @@ export default function GenerationSubTab({ apiKey, onHistoryAdd, onSendToContinu
                   {layerInspectItem.prompt}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => downloadLayersZip(layerInspectItem.layers, `layers_${layerInspectItem.id.slice(0, 8)}`)}
-                  className="ff-btn ff-btn-standalone ff-btn-primary ff-btn-sm"
+                  className="ff-btn ff-btn-standalone ff-btn-primary ff-btn-sm whitespace-nowrap shrink-0 !px-3.5"
                 >
                   <Download size={13} />
                   <span>Download ZIP</span>
